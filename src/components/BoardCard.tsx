@@ -34,10 +34,11 @@ function getWordFontClass(word: string, gridDim: 5 | 6, isZoomed: boolean): stri
     return 'text-[10.5px] sm:text-sm leading-tight';
   }
 
-  // 5x5 no modo retrato (~68px-76px de largura no celular)
-  if (len >= 11) return 'text-[9.5px] sm:text-xs leading-[1.08]';
-  if (len >= 9) return 'text-[10.5px] sm:text-sm leading-tight';
-  if (len >= 7) return 'text-[11px] sm:text-sm leading-tight';
+  // 5x5 no modo retrato (~66px-74px de largura no celular)
+  if (len >= 11) return 'text-[8.5px] sm:text-xs leading-[1.08]';
+  if (len >= 9) return 'text-[9.5px] sm:text-sm leading-tight';
+  if (len >= 8) return 'text-[10px] sm:text-sm leading-tight';
+  if (len >= 7) return 'text-[10.5px] sm:text-sm leading-tight';
   return 'text-xs sm:text-base leading-tight';
 }
 

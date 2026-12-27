@@ -400,7 +400,12 @@ export function GameBoardScreen({
                     {isMyOperativeTurn ? 'Toque em uma carta (2× confirma)' : `Operativos (${activeVisual.label})`}
                   </div>
                   <div className="text-slate-300/80">
-                    Palpites: {room.guessesRemaining === null ? '∞ (ilimitado)' : `${room.guessesRemaining} restante(s)`}
+                    Palpites:{' '}
+                    {room.guessesRemaining === null
+                      ? '∞ (ilimitado)'
+                      : `${room.guessesRemaining} restante(s)${
+                          room.currentClue?.count ? ` (dica ${room.currentClue.count} + 1 bônus)` : ''
+                        }`}
                   </div>
                 </div>
               </div>

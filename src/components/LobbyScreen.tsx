@@ -11,6 +11,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { getLanguageLabel, WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import { getTeamsForMode } from '../game/engine';
 import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
 import type { RealtimeChannelState } from '../services/roomService';
@@ -180,6 +181,31 @@ export function LobbyScreen({
               </button>
             </div>
 
+            {/* Idioma das palavras */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {WORD_LANGUAGE_OPTIONS.map((opt) => {
+                const active = (room.settings.wordLanguage ?? 'pt') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void onUpdateSettings({ ...room.settings, wordLanguage: opt.id })
+                    }
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-1.5 px-2 text-xs font-bold transition ${
+                      active
+                        ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                        : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <span>{opt.flag}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             {room.settings.mode === '3teams' && (
               <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 text-xs text-slate-200 bg-slate-950/60 border border-slate-800 rounded-xl p-2.5">
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -218,12 +244,13 @@ export function LobbyScreen({
         ) : (
           <p className="text-xs text-slate-300">
             {room.settings.mode === '2teams'
-              ? 'Modo Clássico: 2 Equipes (5×5 = 25 palavras • 9/8 + 7 neutras + 1 assassino).'
+              ? 'Modo Clássico: 2 Equipes (5×5 = 25 palavras • 9/8 + 7 neutras + 1 assassino)'
               : `Modo 3 Equipes (6×6 = 36 palavras • ${
                   room.settings.symmetric3Teams ? 'Simétrico 9/9/9 + 8 neutras' : '10/9/9 + 7 neutras'
                 } + 1 assassino • ${
                   room.settings.suddenDeath3Teams ? 'Morte súbita ligada' : 'Eliminação individual'
-                }).`}
+                })`}{' '}
+            • Idioma: <strong>{getLanguageLabel(room.settings.wordLanguage)}</strong>.
           </p>
         )}
       </section>

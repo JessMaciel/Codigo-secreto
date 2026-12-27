@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RefreshCw, Shuffle, Users, X } from 'lucide-react';
+import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import type { RoomSettings } from '../types/game';
 
 interface NewRoundModalProps {
@@ -83,6 +84,33 @@ export function NewRoundModal({
                 <div className="font-bold text-sm">3 Equipes</div>
                 <div className="text-[11px] opacity-80">6×6 • 36 palavras</div>
               </button>
+            </div>
+          </div>
+
+          {/* Idioma das palavras */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Idioma das Palavras
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {WORD_LANGUAGE_OPTIONS.map((opt) => {
+                const active = (settings.wordLanguage ?? 'pt') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSettings((s) => ({ ...s, wordLanguage: opt.id }))}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-bold transition ${
+                      active
+                        ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                        : 'bg-slate-950/60 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <span>{opt.flag}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

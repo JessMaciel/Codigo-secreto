@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { getWordsForLanguage } from '../data/wordBanks';
 import { WORDS_PT_BR } from '../data/words';
+import { WORDS_EN } from '../data/wordsEn';
+import { WORDS_FR } from '../data/wordsFr';
 import {
   applyEndTurn,
   applyRevealCard,
@@ -35,16 +38,40 @@ function makePlayers(teams: TeamId[]): Player[] {
   return players;
 }
 
-describe('Banco de palavras PT-BR', () => {
-  it('possui pelo menos 300 palavras únicas sem repetições', () => {
-    expect(WORDS_PT_BR.length).toBeGreaterThanOrEqual(300);
-    const normalized = WORDS_PT_BR.map((w) => w.trim().toUpperCase());
+describe('Bancos de palavras (PT-BR, EN, FR)', () => {
+  it.each([
+    ['PT-BR', WORDS_PT_BR],
+    ['EN', WORDS_EN],
+    ['FR', WORDS_FR],
+  ])('%s possui pelo menos 300 palavras únicas sem repetições', (_label, pool) => {
+    expect(pool.length).toBeGreaterThanOrEqual(300);
+    const normalized = pool.map((w) => w.trim().toUpperCase());
     const unique = new Set(normalized);
-    expect(unique.size).toBe(WORDS_PT_BR.length);
+    expect(unique.size).toBe(pool.length);
     for (const word of normalized) {
       expect(word.length).toBeGreaterThan(0);
       expect(word).not.toMatch(/\s/);
     }
+  });
+
+  it('sorteia palavras no idioma escolhido nas configurações', () => {
+    const enRound = generateRound({
+      mode: '2teams',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+      wordLanguage: 'en',
+    });
+    const enSet = new Set(getWordsForLanguage('en'));
+    expect(enRound.words.every((w) => enSet.has(w))).toBe(true);
+
+    const frRound = generateRound({
+      mode: '2teams',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+      wordLanguage: 'fr',
+    });
+    const frSet = new Set(getWordsForLanguage('fr'));
+    expect(frRound.words.every((w) => frSet.has(w))).toBe(true);
   });
 });
 

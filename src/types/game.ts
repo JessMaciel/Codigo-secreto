@@ -1,5 +1,7 @@
 export type GameMode = '2teams' | '3teams';
 
+export type WordLanguage = 'pt' | 'en' | 'fr';
+
 export type TeamId = 'red' | 'blue' | 'green';
 
 export type CardRole = TeamId | 'neutral' | 'assassin';
@@ -16,6 +18,8 @@ export interface RoomSettings {
   symmetric3Teams: boolean;
   /** Apenas no modo 3 equipes: se true, acertar o assassino encerra a partida imediatamente. */
   suddenDeath3Teams: boolean;
+  /** Idioma do banco de palavras (padrão: 'pt'). */
+  wordLanguage?: WordLanguage;
 }
 
 export interface Player {

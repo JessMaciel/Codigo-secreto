@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
+import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import type { RealtimeChannelState } from '../services/roomService';
 import type { RoomSettings } from '../types/game';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
@@ -34,6 +35,7 @@ export function HomeScreen({
     mode: '2teams',
     symmetric3Teams: false,
     suddenDeath3Teams: false,
+    wordLanguage: 'pt',
   });
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -215,6 +217,33 @@ export function HomeScreen({
                       6×6 (36 palavras) • Vermelha, Azul e Verde
                     </p>
                   </button>
+                </div>
+              </div>
+
+              {/* Idioma das palavras */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Idioma das Palavras
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {WORD_LANGUAGE_OPTIONS.map((opt) => {
+                    const active = (settings.wordLanguage ?? 'pt') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, wordLanguage: opt.id }))}
+                        className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-bold transition ${
+                          active
+                            ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <span>{opt.flag}</span>
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
