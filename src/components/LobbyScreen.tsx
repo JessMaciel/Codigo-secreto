@@ -1,0 +1,418 @@
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Crown,
+  Eye,
+  LogOut,
+  Play,
+  Share2,
+  Shuffle,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { getTeamsForMode } from '../game/engine';
+import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
+import type { Player, PlayerRole, PublicRoomState, RoomSettings, TeamId } from '../types/game';
+import { buildShareableRoomUrl } from '../utils/playerIdentity';
+import { RoleIcon } from './RoleIcon';
+
+interface LobbyScreenProps {
+  room: PublicRoomState;
+  me: Player;
+  busy: boolean;
+  onSelectRole: (team: TeamId | null, role: PlayerRole | null) => Promise<void>;
+  onUpdateSettings: (settings: RoomSettings) => Promise<void>;
+  onShufflePlayers: () => Promise<void>;
+  onStartGame: () => Promise<void>;
+  onLeaveRoom: () => Promise<void>;
+}
+
+export function LobbyScreen({
+  room,
+  me,
+  busy,
+  onSelectRole,
+  onUpdateSettings,
+  onShufflePlayers,
+  onStartGame,
+  onLeaveRoom,
+}: LobbyScreenProps) {
+  const [copied, setCopied] = useState(false);
+  const isHost = room.hostId === me.id;
+  const teams = getTeamsForMode(room.settings.mode);
+  const unassigned = room.players.filter((p) => !p.team || !p.role);
+
+  const shareUrl = buildShareableRoomUrl(room.code);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // fallback silencioso
+    }
+  };
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Código Secreto — Sala ${room.code}`,
+          text: `Entre na minha sala de Código Secreto! Código: ${room.code}`,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // usuário cancelou
+      }
+    }
+    await handleCopy();
+  };
+
+  // Verifica se todas as equipes têm Espião Mestre e Operativo (para aviso amigável)
+  const readinessIssues: string[] = [];
+  for (const t of teams) {
+    const teamPlayers = room.players.filter((p) => p.team === t);
+    const hasSpy = teamPlayers.some((p) => p.role === 'spymaster');
+    const hasOp = teamPlayers.some((p) => p.role === 'operative');
+    if (!hasSpy || !hasOp) {
+      const missing = [!hasSpy && 'Espião Mestre', !hasOp && 'Operativo'].filter(Boolean).join(' e ');
+      readinessIssues.push(`${getTeamLabel(t)}: falta ${missing}`);
+    }
+  }
+
+  return (
+    <div className="min-h-dvh flex flex-col max-w-2xl mx-auto px-3 sm:px-4 py-4 pb-28">
+      {/* Topo da sala */}
+      <header className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 space-y-3 shadow-lg">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              Código da Sala
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-2xl sm:text-3xl font-black tracking-[0.22em] text-amber-400">
+                {room.code}
+              </span>
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
+                {room.players.length} {room.players.length === 1 ? 'jogador' : 'jogadores'}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void onLeaveRoom()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 py-2.5 text-xs font-bold text-slate-100 transition"
+          >
+            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-amber-400" />}
+            <span>{copied ? 'Link Copiado!' : 'Copiar Link'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 py-2.5 text-xs font-bold text-amber-300 transition"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Compartilhar</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Configurações da Sala */}
+      <section className="mt-3 rounded-2xl bg-slate-900/75 border border-slate-800 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Regras da Partida
+          </span>
+          {isHost && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300">
+              <Crown className="w-3.5 h-3.5" /> Você é o Anfitrião
+            </span>
+          )}
+        </div>
+
+        {isHost ? (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onUpdateSettings({ ...room.settings, mode: '2teams' })}
+                className={`rounded-xl border px-3 py-2 text-left transition ${
+                  room.settings.mode === '2teams'
+                    ? 'bg-amber-500/15 border-amber-400 text-white'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                }`}
+              >
+                <div className="font-bold text-xs sm:text-sm">2 Equipes (5×5)</div>
+                <div className="text-[10px] opacity-80">25 palavras • 9/8/7/1</div>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onUpdateSettings({ ...room.settings, mode: '3teams' })}
+                className={`rounded-xl border px-3 py-2 text-left transition ${
+                  room.settings.mode === '3teams'
+                    ? 'bg-amber-500/15 border-amber-400 text-white'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                }`}
+              >
+                <div className="font-bold text-xs sm:text-sm">3 Equipes (6×6)</div>
+                <div className="text-[10px] opacity-80">
+                  36 palavras • {room.settings.symmetric3Teams ? '9/9/9/8/1' : '10/9/9/7/1'}
+                </div>
+              </button>
+            </div>
+
+            {room.settings.mode === '3teams' && (
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 text-xs text-slate-200 bg-slate-950/60 border border-slate-800 rounded-xl p-2.5">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={room.settings.symmetric3Teams}
+                    onChange={(e) =>
+                      void onUpdateSettings({
+                        ...room.settings,
+                        symmetric3Teams: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-amber-500 rounded"
+                  />
+                  <span>Simétrico (9/9/9 + 8 neutras)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={room.settings.suddenDeath3Teams}
+                    onChange={(e) =>
+                      void onUpdateSettings({
+                        ...room.settings,
+                        suddenDeath3Teams: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-amber-500 rounded"
+                  />
+                  <span>Morte súbita no assassino</span>
+                </label>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-300">
+            {room.settings.mode === '2teams'
+              ? 'Modo Clássico: 2 Equipes (5×5 = 25 palavras • 9/8 + 7 neutras + 1 assassino).'
+              : `Modo 3 Equipes (6×6 = 36 palavras • ${
+                  room.settings.symmetric3Teams ? 'Simétrico 9/9/9 + 8 neutras' : '10/9/9 + 7 neutras'
+                } + 1 assassino • ${
+                  room.settings.suddenDeath3Teams ? 'Morte súbita ligada' : 'Eliminação individual'
+                }).`}
+          </p>
+        )}
+      </section>
+
+      {/* Escolha de Equipes e Papéis */}
+      <section className="mt-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
+            Escolha sua Equipe e Papel
+          </h2>
+          {me.team && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onSelectRole(null, null)}
+              className="text-xs text-slate-400 hover:text-white underline"
+            >
+              Ficar sem equipe
+            </button>
+          )}
+        </div>
+
+        <div className={`grid gap-3 ${teams.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          {teams.map((teamId) => {
+            const v = ROLE_VISUALS[teamId];
+            const spymaster = room.players.find((p) => p.team === teamId && p.role === 'spymaster');
+            const operatives = room.players.filter((p) => p.team === teamId && p.role === 'operative');
+            const amISpy = me.team === teamId && me.role === 'spymaster';
+            const amIOp = me.team === teamId && me.role === 'operative';
+
+            return (
+              <div
+                key={teamId}
+                className={`rounded-2xl border p-3.5 flex flex-col gap-3 ${v.bannerBg} ${v.bannerBorder}`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-black text-white">
+                    <span className={`inline-flex items-center justify-center w-7 h-7 rounded-lg ${v.badgeBg}`}>
+                      <RoleIcon role={teamId} className="w-4 h-4" />
+                    </span>
+                    <span>{getTeamLabel(teamId)}</span>
+                  </div>
+                  <span className="text-xs font-bold opacity-80">{v.symbol}</span>
+                </div>
+
+                {/* Slot Espião Mestre */}
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-amber-400" /> Espião Mestre
+                    </span>
+                    <span>1 vaga</span>
+                  </div>
+
+                  {spymaster ? (
+                    <div className="flex items-center justify-between gap-2 text-sm font-bold text-white">
+                      <span className="truncate">
+                        {spymaster.name} {spymaster.id === me.id && <span className="text-amber-400">(Você)</span>}
+                      </span>
+                      {spymaster.isHost && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 italic">Nenhum Espião ainda</p>
+                  )}
+
+                  {!amISpy && !spymaster && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSelectRole(teamId, 'spymaster')}
+                      className={`w-full rounded-lg py-1.5 text-xs font-extrabold transition ${v.badgeBg} ${v.badgeText} hover:brightness-110`}
+                    >
+                      Entrar como Espião
+                    </button>
+                  )}
+                </div>
+
+                {/* Lista de Operativos */}
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 space-y-2 flex-1 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-sky-300" /> Operativos
+                      </span>
+                      <span>{operatives.length}</span>
+                    </div>
+
+                    {operatives.length === 0 ? (
+                      <p className="text-xs text-slate-500 italic">Nenhum Operativo ainda</p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {operatives.map((op) => (
+                          <li
+                            key={op.id}
+                            className="flex items-center justify-between text-xs font-semibold text-slate-100"
+                          >
+                            <span className="truncate">
+                              {op.name} {op.id === me.id && <span className="text-amber-400">(Você)</span>}
+                            </span>
+                            {op.isHost && <Crown className="w-3 h-3 text-amber-400 shrink-0" />}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {!amIOp && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSelectRole(teamId, 'operative')}
+                      className="w-full rounded-lg bg-slate-800 hover:bg-slate-700 py-1.5 text-xs font-bold text-white transition"
+                    >
+                      Entrar como Operativo
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Jogadores ainda sem equipe */}
+        {unassigned.length > 0 && (
+          <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              <Users className="w-3.5 h-3.5" />
+              <span>Aguardando escolha ({unassigned.length})</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {unassigned.map((p) => (
+                <span
+                  key={p.id}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200"
+                >
+                  {p.name}
+                  {p.id === me.id && <span className="text-amber-400">(Você)</span>}
+                  {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Aviso gentil se faltar algum papel */}
+        {readinessIssues.length > 0 && (
+          <div className="rounded-xl bg-amber-950/35 border border-amber-500/35 p-3 text-xs text-amber-200 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Equipes incompletas:</p>
+              <p className="text-amber-200/80">{readinessIssues.join(' • ')}.</p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Barra fixa inferior do Anfitrião ou status de espera */}
+      <div className="fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 p-3">
+        <div className="max-w-2xl mx-auto">
+          {isHost ? (
+            <div className="grid grid-cols-[auto_1fr] gap-2">
+              <button
+                type="button"
+                disabled={busy || room.players.length < 2}
+                onClick={() => void onShufflePlayers()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-3.5 py-3 text-xs sm:text-sm font-bold text-slate-100 transition"
+                title="Distribuir todos os jogadores aleatoriamente"
+              >
+                <Shuffle className="w-4 h-4 text-amber-400" />
+                <span>Embaralhar</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onStartGame()}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 py-3 text-sm sm:text-base font-black text-slate-950 shadow-lg shadow-amber-500/20 transition"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>{busy ? 'Iniciando...' : 'Iniciar Partida'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="text-center py-2 text-xs sm:text-sm text-slate-300 font-medium">
+              Aguardando o anfitrião iniciar a partida...
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
