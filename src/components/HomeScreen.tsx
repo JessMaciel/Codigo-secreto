@@ -1,12 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
+import type { RealtimeChannelState } from '../services/roomService';
 import type { RoomSettings } from '../types/game';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 
 interface HomeScreenProps {
   initialNickname: string;
   initialRoomCode: string | null;
   isRealtimeOnline: boolean;
+  connectionStatus: RealtimeChannelState;
+  reconnecting: boolean;
   busy: boolean;
+  onReconnectNow: () => Promise<void>;
   onCreateRoom: (nickname: string, settings: RoomSettings) => Promise<void>;
   onJoinRoom: (nickname: string, roomCode: string) => Promise<void>;
 }
@@ -15,7 +20,10 @@ export function HomeScreen({
   initialNickname,
   initialRoomCode,
   isRealtimeOnline,
+  connectionStatus,
+  reconnecting,
   busy,
+  onReconnectNow,
   onCreateRoom,
   onJoinRoom,
 }: HomeScreenProps) {
@@ -28,6 +36,13 @@ export function HomeScreen({
     suddenDeath3Teams: false,
   });
   const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialRoomCode) {
+      setRoomCode(initialRoomCode);
+      setTab('join');
+    }
+  }, [initialRoomCode]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,12 +68,22 @@ export function HomeScreen({
   return (
     <div className="min-h-dvh flex flex-col justify-between px-4 py-6 max-w-md mx-auto">
       <div className="space-y-5">
-        {/* Cabeçalho */}
-        <header className="text-center space-y-2 pt-2">
-          <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 border border-amber-400/40 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-300">
+        {/* Barra de status de conexão no topo */}
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
             <Eye className="w-3.5 h-3.5" />
-            <span>Multiplayer em Tempo Real</span>
-          </div>
+            <span>Código Secreto</span>
+          </span>
+          <ConnectionStatusBadge
+            status={connectionStatus}
+            isOnlineMode={isRealtimeOnline}
+            reconnecting={reconnecting}
+            onReconnectNow={onReconnectNow}
+          />
+        </div>
+
+        {/* Cabeçalho */}
+        <header className="text-center space-y-2">
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
             CÓDIGO <span className="text-amber-400">SECRETO</span>
           </h1>

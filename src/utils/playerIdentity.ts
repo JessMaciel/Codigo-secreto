@@ -1,12 +1,23 @@
 import { generateId } from '../game/engine';
+import type { PlayerRole, TeamId } from '../types/game';
 
 const PLAYER_ID_KEY = 'codigo_secreto_player_id';
 const PLAYER_NAME_KEY = 'codigo_secreto_player_name';
+const SESSION_KEY = 'codigo_secreto_session';
+
+export interface SavedSession {
+  playerId: string;
+  nickname: string;
+  roomCode: string | null;
+  team: TeamId | null;
+  role: PlayerRole | null;
+  updatedAt: string;
+}
 
 /**
  * Em modo demo local (sem Supabase configurado), usa sessionStorage para permitir
  * abrir várias abas no mesmo navegador como jogadores diferentes para testar.
- * Em produção com Supabase, usa localStorage para reconectar mesmo se fechar a aba no celular.
+ * Em produção com Supabase, usa localStorage para reconectar mesmo se o celular recarregar.
  */
 export function getOrCreatePlayerId(useSessionForTesting = false): string {
   const storage = useSessionForTesting ? sessionStorage : localStorage;
@@ -24,6 +35,43 @@ export function getSavedNickname(): string {
 
 export function saveNickname(name: string): void {
   localStorage.setItem(PLAYER_NAME_KEY, name.trim());
+}
+
+export function getSavedSession(): SavedSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedSession;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(session: Omit<SavedSession, 'updatedAt'>): void {
+  try {
+    const payload: SavedSession = {
+      ...session,
+      updatedAt: new Date().toISOString(),
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // ignora erro de quota
+  }
+}
+
+export function clearSavedRoomSession(): void {
+  try {
+    const current = getSavedSession();
+    if (!current) return;
+    saveSession({
+      ...current,
+      roomCode: null,
+      team: null,
+      role: null,
+    });
+  } catch {
+    localStorage.removeItem(SESSION_KEY);
+  }
 }
 
 export function getRoomCodeFromUrl(): string | null {

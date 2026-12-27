@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameBoardScreen } from './components/GameBoardScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
-import { roomService } from './services/roomService';
+import { roomService, type RealtimeChannelState } from './services/roomService';
 import type {
   CardRole,
   ClueCount,
@@ -13,10 +13,13 @@ import type {
   TeamId,
 } from './types/game';
 import {
+  clearSavedRoomSession,
   getOrCreatePlayerId,
   getRoomCodeFromUrl,
   getSavedNickname,
+  getSavedSession,
   saveNickname,
+  saveSession,
   setRoomCodeInUrl,
 } from './utils/playerIdentity';
 
@@ -28,7 +31,17 @@ export function App() {
   const [room, setRoom] = useState<PublicRoomState | null>(null);
   const [spymasterKey, setSpymasterKey] = useState<CardRole[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
+  const [reconnectNonce, setReconnectNonce] = useState(0);
+  const [connectionStatus, setConnectionStatus] = useState<RealtimeChannelState>(() => {
+    if (!isOnline) return 'disconnected';
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return 'disconnected';
+    return 'connected';
+  });
+
+  const roomCodeRef = useRef<string | null>(null);
+  roomCodeRef.current = room?.code ?? null;
 
   const me: Player | null = useMemo(() => {
     if (!room) return null;
@@ -47,14 +60,162 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toastError]);
 
-  // Assina atualizações em tempo real da sala atual
+  // Persiste a sessão completa do jogador no localStorage sempre que mudar
   useEffect(() => {
-    if (!room?.code) return;
-    const unsubscribe = roomService.subscribeRoom(room.code, (updated) => {
-      setRoom(updated);
+    if (!room || !me) return;
+    saveSession({
+      playerId,
+      nickname: me.name,
+      roomCode: room.code,
+      team: me.team,
+      role: me.role,
     });
+  }, [playerId, room, me]);
+
+  // Reentrada automática na última sala salva caso o navegador do celular recarregue a página
+  useEffect(() => {
+    const saved = getSavedSession();
+    if (!saved?.roomCode || !saved.nickname) return;
+
+    // Se o usuário abriu um link ?sala=OUTRA diferente da última sala, respeita o convite novo
+    if (initialRoomCode && initialRoomCode !== saved.roomCode) {
+      return;
+    }
+
+    let cancelled = false;
+    setReconnecting(true);
+    void roomService
+      .getRoom(saved.roomCode)
+      .then(async (existing) => {
+        if (cancelled) return;
+        if (!existing) {
+          clearSavedRoomSession();
+          return;
+        }
+        const alreadyInRoom = existing.players.some((p) => p.id === playerId);
+        if (alreadyInRoom) {
+          setRoom(existing);
+          setRoomCodeInUrl(existing.code);
+        } else {
+          const rejoined = await roomService.joinRoom(existing.code, {
+            id: playerId,
+            name: saved.nickname,
+            team: saved.team,
+            role: saved.role,
+            isHost: false,
+            joinedAt: new Date().toISOString(),
+          });
+          if (!cancelled) {
+            setRoom(rejoined);
+            setRoomCodeInUrl(rejoined.code);
+          }
+        }
+      })
+      .catch(() => {
+        // Silencioso: se falhar na inicialização, usuário permanece na tela inicial
+      })
+      .finally(() => {
+        if (!cancelled) setReconnecting(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialRoomCode, playerId]);
+
+  // Reconecta o canal Realtime e busca o estado mais recente da sala
+  const reconnectNow = useCallback(async () => {
+    if (!isOnline) {
+      setConnectionStatus('disconnected');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setConnectionStatus('disconnected');
+      return;
+    }
+
+    setReconnecting(true);
+    setConnectionStatus('reconnecting');
+
+    try {
+      const activeCode = roomCodeRef.current;
+      if (activeCode) {
+        const latest = await roomService.getRoom(activeCode);
+        if (latest) {
+          setRoom(latest);
+        }
+        // Força recriação do canal Realtime da sala
+        setReconnectNonce((n) => n + 1);
+      } else {
+        setConnectionStatus('connected');
+      }
+    } catch {
+      setConnectionStatus('disconnected');
+    } finally {
+      setReconnecting(false);
+    }
+  }, [isOnline]);
+
+  // Assina atualizações em tempo real da sala atual e monitora estado do canal
+  useEffect(() => {
+    if (!room?.code) {
+      setConnectionStatus(
+        !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)
+          ? 'disconnected'
+          : 'connected',
+      );
+      return;
+    }
+
+    const unsubscribe = roomService.subscribeRoom(
+      room.code,
+      (updated) => {
+        setRoom(updated);
+      },
+      (status) => {
+        setConnectionStatus(status);
+      },
+    );
+
     return unsubscribe;
-  }, [room?.code]);
+  }, [room?.code, isOnline, reconnectNonce]);
+
+  // Listeners para celular: visibilitychange, window.focus e online/offline
+  // Nunca remove o jogador ao ir para segundo plano; apenas reconecta ao voltar!
+  useEffect(() => {
+    const handleResume = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!isOnline) {
+        setConnectionStatus('disconnected');
+        return;
+      }
+      if (!navigator.onLine) {
+        setConnectionStatus('disconnected');
+        return;
+      }
+      if (roomCodeRef.current) {
+        void reconnectNow();
+      } else {
+        setConnectionStatus('connected');
+      }
+    };
+
+    const handleOffline = () => {
+      setConnectionStatus('disconnected');
+    };
+
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    window.addEventListener('online', handleResume);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+      window.removeEventListener('online', handleResume);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [isOnline, reconnectNow]);
 
   // Busca o mapa secreto SOMENTE quando o jogador atual é Espião Mestre e a partida está ativa.
   // Para Operativos, garante que spymasterKey fique sempre null!
@@ -79,7 +240,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [room?.code, room?.status, room?.roundNumber, me?.id, me?.role]);
+  }, [room?.code, room?.status, room?.roundNumber, me?.id, me?.role, reconnectNonce]);
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -188,7 +349,6 @@ export function App() {
     await runAction(async () => {
       let current = room;
       if (shuffleTeams) {
-        // Primeiro garante que o modo esteja atualizado antes de embaralhar para 2 ou 3 equipes
         current = await roomService.updateSettings(room.code, playerId, settings);
         current = await roomService.shufflePlayers(room.code, playerId, current);
       }
@@ -210,6 +370,7 @@ export function App() {
     if (!room) return;
     await runAction(async () => {
       await roomService.leaveRoom(room.code, playerId);
+      clearSavedRoomSession();
       setRoom(null);
       setSpymasterKey(null);
       setRoomCodeInUrl(null);
@@ -230,10 +391,13 @@ export function App() {
 
       {!room || !me ? (
         <HomeScreen
-          initialNickname={getSavedNickname()}
+          initialNickname={getSavedNickname() || getSavedSession()?.nickname || ''}
           initialRoomCode={initialRoomCode}
           isRealtimeOnline={isOnline}
+          connectionStatus={connectionStatus}
+          reconnecting={reconnecting}
           busy={busy}
+          onReconnectNow={reconnectNow}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
         />
@@ -241,7 +405,11 @@ export function App() {
         <LobbyScreen
           room={room}
           me={me}
+          isRealtimeOnline={isOnline}
+          connectionStatus={connectionStatus}
+          reconnecting={reconnecting}
           busy={busy}
+          onReconnectNow={reconnectNow}
           onSelectRole={handleSelectRole}
           onUpdateSettings={handleUpdateSettings}
           onShufflePlayers={handleShufflePlayers}
@@ -253,7 +421,11 @@ export function App() {
           room={room}
           me={me}
           spymasterKey={spymasterKey}
+          isRealtimeOnline={isOnline}
+          connectionStatus={connectionStatus}
+          reconnecting={reconnecting}
           busy={busy}
+          onReconnectNow={reconnectNow}
           onSubmitClue={handleSubmitClue}
           onRevealCard={handleRevealCard}
           onEndTurn={handleEndTurn}

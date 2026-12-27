@@ -17,6 +17,7 @@ import { localRoomBackend } from './localRoomStore';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 export type BackendMode = 'supabase' | 'local';
+export type RealtimeChannelState = 'connected' | 'reconnecting' | 'disconnected';
 
 export function getActiveBackendMode(): BackendMode {
   return isSupabaseConfigured ? 'supabase' : 'local';
@@ -258,15 +259,22 @@ export const roomService = {
     });
   },
 
-  subscribeRoom(code: string, onUpdate: (room: PublicRoomState) => void): () => void {
+  subscribeRoom(
+    code: string,
+    onUpdate: (room: PublicRoomState) => void,
+    onStatusChange?: (status: RealtimeChannelState) => void,
+  ): () => void {
     const upper = code.trim().toUpperCase();
     const client = supabase;
     if (!client) {
+      onStatusChange?.('disconnected');
       return localRoomBackend.subscribeRoom(upper, onUpdate);
     }
 
+    onStatusChange?.('reconnecting');
+
     const channel = client
-      .channel(`room:${upper}`)
+      .channel(`room:${upper}:${Date.now()}`)
       .on(
         'postgres_changes',
         {
@@ -282,7 +290,15 @@ export const roomService = {
           }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          onStatusChange?.('connected');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          onStatusChange?.('disconnected');
+        } else {
+          onStatusChange?.('reconnecting');
+        }
+      });
 
     return () => {
       void client.removeChannel(channel);

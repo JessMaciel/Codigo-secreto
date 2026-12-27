@@ -7,21 +7,27 @@ import {
   Eye,
   LogOut,
   Play,
-  Share2,
   Shuffle,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { getTeamsForMode } from '../game/engine';
 import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
+import type { RealtimeChannelState } from '../services/roomService';
 import type { Player, PlayerRole, PublicRoomState, RoomSettings, TeamId } from '../types/game';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { InviteButton } from './InviteButton';
 import { RoleIcon } from './RoleIcon';
 
 interface LobbyScreenProps {
   room: PublicRoomState;
   me: Player;
+  isRealtimeOnline: boolean;
+  connectionStatus: RealtimeChannelState;
+  reconnecting: boolean;
   busy: boolean;
+  onReconnectNow: () => Promise<void>;
   onSelectRole: (team: TeamId | null, role: PlayerRole | null) => Promise<void>;
   onUpdateSettings: (settings: RoomSettings) => Promise<void>;
   onShufflePlayers: () => Promise<void>;
@@ -32,7 +38,11 @@ interface LobbyScreenProps {
 export function LobbyScreen({
   room,
   me,
+  isRealtimeOnline,
+  connectionStatus,
+  reconnecting,
   busy,
+  onReconnectNow,
   onSelectRole,
   onUpdateSettings,
   onShufflePlayers,
@@ -54,22 +64,6 @@ export function LobbyScreen({
     } catch {
       // fallback silencioso
     }
-  };
-
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Código Secreto — Sala ${room.code}`,
-          text: `Entre na minha sala de Código Secreto! Código: ${room.code}`,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // usuário cancelou
-      }
-    }
-    await handleCopy();
   };
 
   // Verifica se todas as equipes têm Espião Mestre e Operativo (para aviso amigável)
@@ -103,14 +97,23 @@ export function LobbyScreen({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void onLeaveRoom()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sair</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <ConnectionStatusBadge
+              status={connectionStatus}
+              isOnlineMode={isRealtimeOnline}
+              reconnecting={reconnecting}
+              onReconnectNow={onReconnectNow}
+            />
+            <button
+              type="button"
+              onClick={() => void onLeaveRoom()}
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition"
+              title="Sair da sala"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline sm:inline">Sair da sala</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -123,14 +126,11 @@ export function LobbyScreen({
             <span>{copied ? 'Link Copiado!' : 'Copiar Link'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleShare()}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 py-2.5 text-xs font-bold text-amber-300 transition"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Compartilhar</span>
-          </button>
+          <InviteButton
+            roomCode={room.code}
+            isOnlineMode={isRealtimeOnline}
+            className="w-full"
+          />
         </div>
       </header>
 

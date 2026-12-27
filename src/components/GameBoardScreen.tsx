@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { getActiveTeam, getGridDimension, validateClueWord } from '../game/engine';
 import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
+import type { RealtimeChannelState } from '../services/roomService';
 import type {
   CardRole,
   ClueCount,
@@ -30,6 +31,8 @@ import type {
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
 import { BoardCard } from './BoardCard';
 import { ClueHistoryModal } from './ClueHistoryModal';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { InviteButton } from './InviteButton';
 import { NewRoundModal } from './NewRoundModal';
 import { RoleIcon } from './RoleIcon';
 
@@ -38,7 +41,11 @@ interface GameBoardScreenProps {
   me: Player;
   /** Mapa secreto (preenchido APENAS para Espião Mestre ou fim da partida). */
   spymasterKey: CardRole[] | null;
+  isRealtimeOnline: boolean;
+  connectionStatus: RealtimeChannelState;
+  reconnecting: boolean;
   busy: boolean;
+  onReconnectNow: () => Promise<void>;
   onSubmitClue: (word: string, count: ClueCount) => Promise<void>;
   onRevealCard: (cardIndex: number) => Promise<void>;
   onEndTurn: () => Promise<void>;
@@ -54,7 +61,11 @@ export function GameBoardScreen({
   room,
   me,
   spymasterKey,
+  isRealtimeOnline,
+  connectionStatus,
+  reconnecting,
   busy,
+  onReconnectNow,
   onSubmitClue,
   onRevealCard,
   onEndTurn,
@@ -145,7 +156,7 @@ export function GameBoardScreen({
   return (
     <div className="min-h-dvh flex flex-col max-w-4xl mx-auto px-1.5 sm:px-4 py-2 pb-6 gap-2">
       {/* Barra superior super compacta */}
-      <header className="flex items-center justify-between gap-1.5 px-1">
+      <header className="flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -156,6 +167,13 @@ export function GameBoardScreen({
             <span>{room.code}</span>
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-slate-400" />}
           </button>
+
+          <ConnectionStatusBadge
+            status={connectionStatus}
+            isOnlineMode={isRealtimeOnline}
+            reconnecting={reconnecting}
+            onReconnectNow={onReconnectNow}
+          />
 
           <button
             type="button"
@@ -171,12 +189,18 @@ export function GameBoardScreen({
             <span className="truncate">
               {me.team && me.role
                 ? `${ROLE_VISUALS[me.team].shortLabel} • ${isSpymaster ? 'Espião' : 'Oper.'}`
-                : 'Escolher equipe'}
+                : 'Equipe'}
             </span>
           </button>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <InviteButton
+            roomCode={room.code}
+            isOnlineMode={isRealtimeOnline}
+            compact
+          />
+
           {/* Botão Lupa / Zoom vs Compacto */}
           <button
             type="button"
@@ -189,7 +213,7 @@ export function GameBoardScreen({
             title={isZoomed ? 'Voltar à visão compacta' : 'Ativar lupa para ler melhor'}
           >
             {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-            <span className="hidden xs:inline sm:inline">{isZoomed ? 'Compacto' : 'Lupa'}</span>
+            <span className="hidden sm:inline">{isZoomed ? 'Compacto' : 'Lupa'}</span>
           </button>
 
           {/* Histórico de dicas */}
@@ -222,11 +246,12 @@ export function GameBoardScreen({
           <button
             type="button"
             onClick={() => void onLeaveRoom()}
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/50 p-1.5 text-slate-400 hover:text-rose-300"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/50 px-2 py-1.5 text-[11px] font-semibold text-slate-400 hover:text-rose-300"
             title="Sair da sala"
             aria-label="Sair da sala"
           >
             <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sair</span>
           </button>
         </div>
       </header>
