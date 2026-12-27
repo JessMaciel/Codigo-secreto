@@ -8,6 +8,7 @@ import type {
   CardRole,
   ClueCount,
   Player,
+  PlayerPresence,
   PlayerRole,
   PublicRoomState,
   RoomSettings,
@@ -302,6 +303,113 @@ export const roomService = {
 
     return () => {
       void client.removeChannel(channel);
+    };
+  },
+
+  /**
+   * Presença em tempo real (quem está online + qual carta cada jogador marcou no turno).
+   * Usa Supabase Realtime Presence no modo online e BroadcastChannel no modo demo local.
+   */
+  subscribePresence(
+    code: string,
+    myPresence: PlayerPresence,
+    onPresenceChange: (presenceMap: Record<string, PlayerPresence>) => void,
+  ): {
+    updatePresence: (patch: Partial<PlayerPresence>) => void;
+    unsubscribe: () => void;
+  } {
+    const upper = code.trim().toUpperCase();
+    let current = { ...myPresence, updatedAt: new Date().toISOString() };
+    const client = supabase;
+
+    if (!client) {
+      const storageKey = `cs_demo_presence_${upper}`;
+      const channelName = `cs_demo_presence_ch_${upper}`;
+      const readAll = (): Record<string, PlayerPresence> => {
+        try {
+          const raw = localStorage.getItem(storageKey);
+          return raw ? (JSON.parse(raw) as Record<string, PlayerPresence>) : {};
+        } catch {
+          return {};
+        }
+      };
+      const writeMine = (next: PlayerPresence) => {
+        const all = readAll();
+        all[next.playerId] = next;
+        localStorage.setItem(storageKey, JSON.stringify(all));
+        onPresenceChange(all);
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel(channelName);
+          ch.postMessage({ type: 'presence' });
+          ch.close();
+        }
+      };
+
+      writeMine(current);
+
+      let ch: BroadcastChannel | null = null;
+      if (typeof BroadcastChannel !== 'undefined') {
+        ch = new BroadcastChannel(channelName);
+        ch.onmessage = () => onPresenceChange(readAll());
+      }
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === storageKey) onPresenceChange(readAll());
+      };
+      window.addEventListener('storage', onStorage);
+
+      return {
+        updatePresence: (patch) => {
+          current = { ...current, ...patch, updatedAt: new Date().toISOString() };
+          writeMine(current);
+        },
+        unsubscribe: () => {
+          window.removeEventListener('storage', onStorage);
+          ch?.close();
+          const all = readAll();
+          delete all[current.playerId];
+          localStorage.setItem(storageKey, JSON.stringify(all));
+        },
+      };
+    }
+
+    const channel = client.channel(`presence:${upper}`, {
+      config: {
+        presence: {
+          key: myPresence.playerId,
+        },
+      },
+    });
+
+    const syncState = () => {
+      const rawState = channel.presenceState<PlayerPresence>();
+      const nextMap: Record<string, PlayerPresence> = {};
+      for (const [key, entries] of Object.entries(rawState)) {
+        if (entries && entries.length > 0) {
+          nextMap[key] = entries[entries.length - 1];
+        }
+      }
+      onPresenceChange(nextMap);
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, syncState)
+      .on('presence', { event: 'join' }, syncState)
+      .on('presence', { event: 'leave' }, syncState)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          void channel.track(current);
+        }
+      });
+
+    return {
+      updatePresence: (patch) => {
+        current = { ...current, ...patch, updatedAt: new Date().toISOString() };
+        void channel.track(current);
+      },
+      unsubscribe: () => {
+        void channel.untrack();
+        void client.removeChannel(channel);
+      },
     };
   },
 };

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { RefreshCw, Shuffle, Users, X } from 'lucide-react';
 import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
+import type { Translations } from '../i18n/translations';
 import type { RoomSettings } from '../types/game';
 
 interface NewRoundModalProps {
   open: boolean;
   currentSettings: RoomSettings;
   busy: boolean;
+  t: Translations;
   onClose: () => void;
   onStartDirect: (settings: RoomSettings, shuffleTeams: boolean) => Promise<void>;
   onReturnToLobby: () => Promise<void>;
@@ -16,6 +18,7 @@ export function NewRoundModal({
   open,
   currentSettings,
   busy,
+  t,
   onClose,
   onStartDirect,
   onReturnToLobby,
@@ -37,27 +40,24 @@ export function NewRoundModal({
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
           <div className="flex items-center gap-2 font-bold text-slate-100">
             <RefreshCw className="w-4 h-4 text-amber-400" />
-            <span>Nova Partida</span>
+            <span>{t.newRound}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-            aria-label="Fechar"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-4 space-y-4">
-          <p className="text-xs text-slate-300">
-            Todos os jogadores continuam na mesma sala. Você pode iniciar um novo tabuleiro imediatamente ou voltar ao lobby para trocar papéis.
-          </p>
+          <p className="text-xs text-slate-300">{t.newRoundDesc}</p>
 
-          {/* Modo de jogo */}
           <div className="space-y-2">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Modo de Jogo
+              {t.gameMode}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -69,8 +69,8 @@ export function NewRoundModal({
                     : 'bg-slate-950/60 border-slate-800 text-slate-300'
                 }`}
               >
-                <div className="font-bold text-sm">2 Equipes</div>
-                <div className="text-[11px] opacity-80">5×5 • 25 palavras</div>
+                <div className="font-bold text-sm">{t.twoTeams}</div>
+                <div className="text-[11px] opacity-80">5×5 • 25</div>
               </button>
               <button
                 type="button"
@@ -81,16 +81,15 @@ export function NewRoundModal({
                     : 'bg-slate-950/60 border-slate-800 text-slate-300'
                 }`}
               >
-                <div className="font-bold text-sm">3 Equipes</div>
-                <div className="text-[11px] opacity-80">6×6 • 36 palavras</div>
+                <div className="font-bold text-sm">{t.threeTeams}</div>
+                <div className="text-[11px] opacity-80">6×6 • 36</div>
               </button>
             </div>
           </div>
 
-          {/* Idioma das palavras */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Idioma das Palavras
+              {t.deckLanguageLabel}
             </label>
             <div className="grid grid-cols-3 gap-1.5">
               {WORD_LANGUAGE_OPTIONS.map((opt) => {
@@ -126,7 +125,7 @@ export function NewRoundModal({
                   className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
                 />
                 <span className="text-xs text-slate-200">
-                  <strong>Modo simétrico</strong> (9/9/9 + 8 neutras + 1 assassino)
+                  <strong>{t.symmetricMode}</strong>
                 </span>
               </label>
 
@@ -140,13 +139,12 @@ export function NewRoundModal({
                   className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
                 />
                 <span className="text-xs text-slate-200">
-                  <strong>Morte súbita no assassino</strong> (encerra a partida imediatamente)
+                  <strong>{t.suddenDeath}</strong>
                 </span>
               </label>
             </div>
           )}
 
-          {/* Embaralhar equipes */}
           <label className="flex items-center gap-2.5 rounded-xl bg-slate-950/60 border border-slate-800 p-3 cursor-pointer">
             <input
               type="checkbox"
@@ -155,9 +153,7 @@ export function NewRoundModal({
               className="h-4 w-4 accent-amber-500 rounded"
             />
             <Shuffle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-xs text-slate-200">
-              Embaralhar equipes e sortear novos Espiões Mestres automaticamente
-            </span>
+            <span className="text-xs text-slate-200">{t.shuffleTeamsAuto}</span>
           </label>
 
           <div className="flex flex-col gap-2 pt-1">
@@ -168,7 +164,7 @@ export function NewRoundModal({
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold py-3 text-sm transition"
             >
               <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
-              <span>Sortear Novo Tabuleiro Agora</span>
+              <span>{t.startNewBoardNow}</span>
             </button>
 
             <button
@@ -178,7 +174,7 @@ export function NewRoundModal({
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 font-semibold py-2.5 text-sm transition"
             >
               <Users className="w-4 h-4" />
-              <span>Voltar ao Lobby (Escolher Equipes)</span>
+              <span>{t.backToLobby}</span>
             </button>
           </div>
         </div>

@@ -20,6 +20,20 @@ export interface RoomSettings {
   suddenDeath3Teams: boolean;
   /** Idioma do banco de palavras (padrão: 'pt'). */
   wordLanguage?: WordLanguage;
+  /** Limite máximo de jogadores por equipe (`null` ou undefined = Equipes Livres sem limite). */
+  teamPlayerLimit?: number | null;
+  /** Se true, permite mais de 1 Espião Mestre na mesma equipe. */
+  allowMultipleSpymasters?: boolean;
+}
+
+export interface PlayerPresence {
+  playerId: string;
+  name: string;
+  team: TeamId | null;
+  role: PlayerRole | null;
+  markedCardIndex: number | null;
+  status: 'online' | 'reconnecting';
+  updatedAt: string;
 }
 
 export interface Player {

@@ -28,3 +28,82 @@
   background: rgba(148, 163, 184, 0.3);
   border-radius: 9999px;
 }
+
+@keyframes cardFlipReveal {
+  0% {
+    transform: perspective(600px) rotateY(90deg) scale(0.95);
+    opacity: 0.7;
+  }
+  60% {
+    transform: perspective(600px) rotateY(-8deg) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cardShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px) rotate(-1deg);
+  }
+  40% {
+    transform: translateX(4px) rotate(1deg);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes turnBannerPop {
+  0% {
+    transform: translateY(-12px) scale(0.95);
+    opacity: 0;
+  }
+  15% {
+    transform: translateY(0) scale(1.02);
+    opacity: 1;
+  }
+  85% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-8px) scale(0.97);
+    opacity: 0;
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+.animate-card-flip {
+  animation: cardFlipReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-card-shake {
+  animation: cardShake 0.4s ease-in-out;
+}
+
+.animate-turn-banner {
+  animation: turnBannerPop 2.2s ease-in-out forwards;
+}
+
+.animate-confetti {
+  animation: confettiFall 3.2s linear forwards;
+}

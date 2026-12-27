@@ -116,7 +116,19 @@ export const localRoomBackend = {
       throw new Error('Você não pode trocar de Operativo para Espião Mestre durante a partida.');
     }
 
-    if (role === 'spymaster' && team) {
+    const allowMultiSpy = Boolean(state.settings.allowMultipleSpymasters);
+    const teamLimit = state.settings.teamPlayerLimit ?? null;
+
+    if (team && teamLimit !== null) {
+      const teamCount = state.players.filter(
+        (p) => p.team === team && p.id !== playerId,
+      ).length;
+      if (teamCount >= teamLimit) {
+        throw new Error(`Esta equipe já atingiu o limite de ${teamLimit} jogadores.`);
+      }
+    }
+
+    if (role === 'spymaster' && team && !allowMultiSpy) {
       const taken = state.players.some(
         (p) => p.team === team && p.role === 'spymaster' && p.id !== playerId,
       );

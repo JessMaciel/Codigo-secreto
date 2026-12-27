@@ -2,11 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameBoardScreen } from './components/GameBoardScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
+import {
+  getSavedUILanguage,
+  getTranslations,
+  saveUILanguage,
+  type UILanguage,
+} from './i18n/translations';
 import { roomService, type RealtimeChannelState } from './services/roomService';
 import type {
   CardRole,
   ClueCount,
   Player,
+  PlayerPresence,
   PlayerRole,
   PublicRoomState,
   RoomSettings,
@@ -28,8 +35,13 @@ export function App() {
   const playerId = useMemo(() => getOrCreatePlayerId(!isOnline), [isOnline]);
   const initialRoomCode = useMemo(() => getRoomCodeFromUrl(), []);
 
+  const [uiLanguage, setUiLanguage] = useState<UILanguage>(() => getSavedUILanguage());
+  const t = useMemo(() => getTranslations(uiLanguage), [uiLanguage]);
+
   const [room, setRoom] = useState<PublicRoomState | null>(null);
   const [spymasterKey, setSpymasterKey] = useState<CardRole[] | null>(null);
+  const [presenceMap, setPresenceMap] = useState<Record<string, PlayerPresence>>({});
+  const [myMarkedCard, setMyMarkedCard] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
@@ -42,25 +54,33 @@ export function App() {
 
   const roomCodeRef = useRef<string | null>(null);
   roomCodeRef.current = room?.code ?? null;
+  const presenceControllerRef = useRef<{
+    updatePresence: (patch: Partial<PlayerPresence>) => void;
+    unsubscribe: () => void;
+  } | null>(null);
 
   const me: Player | null = useMemo(() => {
     if (!room) return null;
     return room.players.find((p) => p.id === playerId) ?? null;
   }, [room, playerId]);
 
+  const handleChangeUILanguage = useCallback((lang: UILanguage) => {
+    setUiLanguage(lang);
+    saveUILanguage(lang);
+  }, []);
+
   const showError = (err: unknown) => {
-    const message = err instanceof Error ? err.message : 'Ocorreu um erro inesperado.';
+    const message = err instanceof Error ? err.message : 'Error.';
     setToastError(message);
   };
 
-  // Auto-oculta toast de erro após 4s
   useEffect(() => {
     if (!toastError) return;
     const timer = setTimeout(() => setToastError(null), 4000);
     return () => clearTimeout(timer);
   }, [toastError]);
 
-  // Persiste a sessão completa do jogador no localStorage sempre que mudar
+  // Persiste sessão do jogador no localStorage
   useEffect(() => {
     if (!room || !me) return;
     saveSession({
@@ -72,15 +92,11 @@ export function App() {
     });
   }, [playerId, room, me]);
 
-  // Reentrada automática na última sala salva caso o navegador do celular recarregue a página
+  // Reentrada automática na última sala salva ao recarregar no celular
   useEffect(() => {
     const saved = getSavedSession();
     if (!saved?.roomCode || !saved.nickname) return;
-
-    // Se o usuário abriu um link ?sala=OUTRA diferente da última sala, respeita o convite novo
-    if (initialRoomCode && initialRoomCode !== saved.roomCode) {
-      return;
-    }
+    if (initialRoomCode && initialRoomCode !== saved.roomCode) return;
 
     let cancelled = false;
     setReconnecting(true);
@@ -112,7 +128,7 @@ export function App() {
         }
       })
       .catch(() => {
-        // Silencioso: se falhar na inicialização, usuário permanece na tela inicial
+        // silencioso
       })
       .finally(() => {
         if (!cancelled) setReconnecting(false);
@@ -123,13 +139,8 @@ export function App() {
     };
   }, [initialRoomCode, playerId]);
 
-  // Reconecta o canal Realtime e busca o estado mais recente da sala
   const reconnectNow = useCallback(async () => {
-    if (!isOnline) {
-      setConnectionStatus('disconnected');
-      return;
-    }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setConnectionStatus('disconnected');
       return;
     }
@@ -141,10 +152,7 @@ export function App() {
       const activeCode = roomCodeRef.current;
       if (activeCode) {
         const latest = await roomService.getRoom(activeCode);
-        if (latest) {
-          setRoom(latest);
-        }
-        // Força recriação do canal Realtime da sala
+        if (latest) setRoom(latest);
         setReconnectNonce((n) => n + 1);
       } else {
         setConnectionStatus('connected');
@@ -156,7 +164,7 @@ export function App() {
     }
   }, [isOnline]);
 
-  // Assina atualizações em tempo real da sala atual e monitora estado do canal
+  // Assina atualizações da sala em tempo real
   useEffect(() => {
     if (!room?.code) {
       setConnectionStatus(
@@ -169,27 +177,63 @@ export function App() {
 
     const unsubscribe = roomService.subscribeRoom(
       room.code,
-      (updated) => {
-        setRoom(updated);
-      },
-      (status) => {
-        setConnectionStatus(status);
-      },
+      (updated) => setRoom(updated),
+      (status) => setConnectionStatus(status),
     );
 
     return unsubscribe;
   }, [room?.code, isOnline, reconnectNonce]);
 
-  // Listeners para celular: visibilitychange, window.focus e online/offline
-  // Nunca remove o jogador ao ir para segundo plano; apenas reconecta ao voltar!
+  // Assina presença em tempo real + marcação ao vivo de cartas
+  useEffect(() => {
+    if (!room?.code || !me) {
+      setPresenceMap({});
+      return;
+    }
+
+    const controller = roomService.subscribePresence(
+      room.code,
+      {
+        playerId,
+        name: me.name,
+        team: me.team,
+        role: me.role,
+        markedCardIndex: myMarkedCard,
+        status: 'online',
+        updatedAt: new Date().toISOString(),
+      },
+      (map) => setPresenceMap(map),
+    );
+    presenceControllerRef.current = controller;
+
+    return () => {
+      controller.unsubscribe();
+      presenceControllerRef.current = null;
+    };
+  }, [room?.code, me?.id, reconnectNonce]);
+
+  // Propaga alterações de equipe/papel/marcação para a presença ao vivo
+  useEffect(() => {
+    if (!me) return;
+    presenceControllerRef.current?.updatePresence({
+      name: me.name,
+      team: me.team,
+      role: me.role,
+      markedCardIndex: myMarkedCard,
+      status: connectionStatus === 'reconnecting' ? 'reconnecting' : 'online',
+    });
+  }, [me?.name, me?.team, me?.role, myMarkedCard, connectionStatus]);
+
+  // Limpa marcação local quando muda a fase ou o turno
+  useEffect(() => {
+    setMyMarkedCard(null);
+  }, [room?.phase, room?.currentTurnIndex, room?.roundNumber]);
+
+  // Listeners de segundo plano no celular (sem nunca expulsar o jogador!)
   useEffect(() => {
     const handleResume = () => {
       if (document.visibilityState === 'hidden') return;
-      if (!isOnline) {
-        setConnectionStatus('disconnected');
-        return;
-      }
-      if (!navigator.onLine) {
+      if (!isOnline || !navigator.onLine) {
         setConnectionStatus('disconnected');
         return;
       }
@@ -200,9 +244,7 @@ export function App() {
       }
     };
 
-    const handleOffline = () => {
-      setConnectionStatus('disconnected');
-    };
+    const handleOffline = () => setConnectionStatus('disconnected');
 
     document.addEventListener('visibilitychange', handleResume);
     window.addEventListener('focus', handleResume);
@@ -217,24 +259,16 @@ export function App() {
     };
   }, [isOnline, reconnectNow]);
 
-  // Busca o mapa secreto SOMENTE quando o jogador atual é Espião Mestre e a partida está ativa.
-  // Para Operativos, garante que spymasterKey fique sempre null!
+  // Mapa secreto apenas para Espião Mestre
   useEffect(() => {
-    if (!room || !me) {
-      setSpymasterKey(null);
-      return;
-    }
-
-    if (room.status !== 'playing' || me.role !== 'spymaster') {
+    if (!room || !me || room.status !== 'playing' || me.role !== 'spymaster') {
       setSpymasterKey(null);
       return;
     }
 
     let cancelled = false;
     void roomService.getSpymasterKey(room.code, me.id).then((keyMap) => {
-      if (!cancelled) {
-        setSpymasterKey(keyMap);
-      }
+      if (!cancelled) setSpymasterKey(keyMap);
     });
 
     return () => {
@@ -373,13 +407,13 @@ export function App() {
       clearSavedRoomSession();
       setRoom(null);
       setSpymasterKey(null);
+      setMyMarkedCard(null);
       setRoomCodeInUrl(null);
     });
   };
 
   return (
     <div className="min-h-dvh bg-slate-950 text-slate-100">
-      {/* Toast de erro */}
       {toastError && (
         <div
           role="alert"
@@ -397,6 +431,9 @@ export function App() {
           connectionStatus={connectionStatus}
           reconnecting={reconnecting}
           busy={busy}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
           onReconnectNow={reconnectNow}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
@@ -405,10 +442,14 @@ export function App() {
         <LobbyScreen
           room={room}
           me={me}
+          presenceMap={presenceMap}
           isRealtimeOnline={isOnline}
           connectionStatus={connectionStatus}
           reconnecting={reconnecting}
           busy={busy}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
           onReconnectNow={reconnectNow}
           onSelectRole={handleSelectRole}
           onUpdateSettings={handleUpdateSettings}
@@ -420,12 +461,18 @@ export function App() {
         <GameBoardScreen
           room={room}
           me={me}
+          presenceMap={presenceMap}
+          myMarkedCard={myMarkedCard}
           spymasterKey={spymasterKey}
           isRealtimeOnline={isOnline}
           connectionStatus={connectionStatus}
           reconnecting={reconnecting}
           busy={busy}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
           onReconnectNow={reconnectNow}
+          onMarkCard={setMyMarkedCard}
           onSubmitClue={handleSubmitClue}
           onRevealCard={handleRevealCard}
           onEndTurn={handleEndTurn}

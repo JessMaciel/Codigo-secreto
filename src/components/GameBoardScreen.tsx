@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   Copy,
+  Crown,
   Eye,
   Flag,
   History,
@@ -9,43 +10,56 @@ import {
   RefreshCw,
   Send,
   Skull,
+  Sparkles,
   Trophy,
   UserCheck,
   Users,
+  Volume2,
+  VolumeX,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { getActiveTeam, getGridDimension, validateClueWord } from '../game/engine';
-import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
+import { ROLE_VISUALS } from '../game/theme';
+import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
 import type {
   CardRole,
+  Clue,
   ClueCount,
   Player,
+  PlayerPresence,
   PlayerRole,
   PublicRoomState,
   RoomSettings,
   TeamId,
 } from '../types/game';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
+import { isSoundMuted, setSoundMuted, soundEffects } from '../utils/soundEffects';
 import { BoardCard } from './BoardCard';
 import { ClueHistoryModal } from './ClueHistoryModal';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { InviteButton } from './InviteButton';
+import { LanguageSelector } from './LanguageSelector';
 import { NewRoundModal } from './NewRoundModal';
 import { RoleIcon } from './RoleIcon';
 
 interface GameBoardScreenProps {
   room: PublicRoomState;
   me: Player;
-  /** Mapa secreto (preenchido APENAS para Espião Mestre ou fim da partida). */
+  presenceMap: Record<string, PlayerPresence>;
+  myMarkedCard: number | null;
   spymasterKey: CardRole[] | null;
   isRealtimeOnline: boolean;
   connectionStatus: RealtimeChannelState;
   reconnecting: boolean;
   busy: boolean;
+  uiLanguage: UILanguage;
+  t: Translations;
+  onChangeUILanguage: (lang: UILanguage) => void;
   onReconnectNow: () => Promise<void>;
+  onMarkCard: (cardIndex: number | null) => void;
   onSubmitClue: (word: string, count: ClueCount) => Promise<void>;
   onRevealCard: (cardIndex: number) => Promise<void>;
   onEndTurn: () => Promise<void>;
@@ -56,16 +70,23 @@ interface GameBoardScreenProps {
 }
 
 const CLUE_NUMBERS: ClueCount[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, null];
+const CONFETTI_COLORS = ['bg-amber-400', 'bg-rose-500', 'bg-sky-400', 'bg-emerald-400', 'bg-white'];
 
 export function GameBoardScreen({
   room,
   me,
+  presenceMap,
+  myMarkedCard,
   spymasterKey,
   isRealtimeOnline,
   connectionStatus,
   reconnecting,
   busy,
+  uiLanguage,
+  t,
+  onChangeUILanguage,
   onReconnectNow,
+  onMarkCard,
   onSubmitClue,
   onRevealCard,
   onEndTurn,
@@ -79,14 +100,23 @@ export function GameBoardScreen({
   const [newRoundOpen, setNewRoundOpen] = useState(false);
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [muted, setMuted] = useState(() => isSoundMuted());
 
   // Estado do formulário do Espião Mestre
   const [clueWord, setClueWord] = useState('');
   const [clueCount, setClueCount] = useState<ClueCount>(2);
   const [clueError, setClueError] = useState<string | null>(null);
 
-  // Confirmação em 2 toques no celular para evitar cliques acidentais
-  const [pendingCardIndex, setPendingCardIndex] = useState<number | null>(null);
+  // Overlays e animações
+  const [turnBannerTeam, setTurnBannerTeam] = useState<TeamId | null>(null);
+  const [clueSpotlight, setClueSpotlight] = useState<Clue | null>(null);
+  const [cardAnims, setCardAnims] = useState<Record<number, 'flip' | 'shake'>>({});
+  const [showConfetti, setShowConfetti] = useState(false);
+
+  const prevTurnKeyRef = useRef<string>('');
+  const prevClueIdRef = useRef<string | null>(null);
+  const prevRevealedKeysRef = useRef<Set<string>>(new Set(Object.keys(room.revealed)));
+  const prevStatusRef = useRef(room.status);
 
   const isHost = room.hostId === me.id;
   const isFinished = room.status === 'finished';
@@ -107,7 +137,103 @@ export function GameBoardScreen({
     me.role === 'operative' &&
     me.team === activeTeam;
 
-  // Mapa efetivo exibido nas cartas (SEMPRE null para Operativos durante a partida!)
+  const getTeamName = (teamId: TeamId) => {
+    const label =
+      teamId === 'red' ? t.teamRed : teamId === 'blue' ? t.teamBlue : t.teamGreen;
+    return t.teamPrefix(label);
+  };
+
+  // Detecta mudança de turno -> banner animado
+  useEffect(() => {
+    if (isFinished) return;
+    const key = `${room.roundNumber}-${room.currentTurnIndex}`;
+    if (prevTurnKeyRef.current && prevTurnKeyRef.current !== key) {
+      setTurnBannerTeam(activeTeam);
+      const timer = setTimeout(() => setTurnBannerTeam(null), 2200);
+      prevTurnKeyRef.current = key;
+      return () => clearTimeout(timer);
+    }
+    prevTurnKeyRef.current = key;
+  }, [room.roundNumber, room.currentTurnIndex, activeTeam, isFinished]);
+
+  // Detecta nova dica -> card spotlight + som
+  useEffect(() => {
+    const clue = room.currentClue;
+    if (clue && clue.id !== prevClueIdRef.current) {
+      prevClueIdRef.current = clue.id;
+      setClueSpotlight(clue);
+      soundEffects.clue();
+      const timer = setTimeout(() => setClueSpotlight(null), 2600);
+      return () => clearTimeout(timer);
+    }
+    if (!clue) {
+      prevClueIdRef.current = null;
+    }
+  }, [room.currentClue]);
+
+  // Detecta cartas recém-reveladas -> flip/shake + som
+  useEffect(() => {
+    const currentKeys = Object.keys(room.revealed);
+    const newlyRevealed = currentKeys.filter((k) => !prevRevealedKeysRef.current.has(k));
+    prevRevealedKeysRef.current = new Set(currentKeys);
+
+    if (newlyRevealed.length === 0) return;
+
+    const animPatch: Record<number, 'flip' | 'shake'> = {};
+    for (const k of newlyRevealed) {
+      const card = room.revealed[k];
+      if (!card) continue;
+      const isBad = card.role === 'neutral' || (card.role !== card.revealedByTeam && card.role !== 'assassin');
+      animPatch[card.index] = isBad ? 'shake' : 'flip';
+
+      if (card.role === 'assassin') {
+        soundEffects.assassin();
+      } else if (card.role === card.revealedByTeam) {
+        soundEffects.correct();
+      } else {
+        soundEffects.neutralOrWrong();
+      }
+    }
+
+    setCardAnims((prev) => ({ ...prev, ...animPatch }));
+    const timer = setTimeout(() => {
+      setCardAnims((prev) => {
+        const next = { ...prev };
+        for (const k of newlyRevealed) {
+          delete next[Number(k)];
+        }
+        return next;
+      });
+    }, 550);
+    return () => clearTimeout(timer);
+  }, [room.revealed]);
+
+  // Detecta vitória -> confete + som
+  useEffect(() => {
+    if (prevStatusRef.current !== 'finished' && room.status === 'finished') {
+      if (room.outcome?.reason === 'all_words_found') {
+        soundEffects.victory();
+        setShowConfetti(true);
+        const timer = setTimeout(() => setShowConfetti(false), 3400);
+        prevStatusRef.current = room.status;
+        return () => clearTimeout(timer);
+      }
+    }
+    prevStatusRef.current = room.status;
+  }, [room.status, room.outcome]);
+
+  // Agrupa marcações ao vivo por índice de carta
+  const marksByCard = useMemo(() => {
+    const map: Record<number, PlayerPresence[]> = {};
+    for (const p of Object.values(presenceMap)) {
+      if (p.markedCardIndex !== null && p.markedCardIndex !== undefined) {
+        if (!map[p.markedCardIndex]) map[p.markedCardIndex] = [];
+        map[p.markedCardIndex].push(p);
+      }
+    }
+    return map;
+  }, [presenceMap]);
+
   const effectiveKeyMap: CardRole[] | null = isFinished
     ? room.fullKeyMap
     : isSpymaster
@@ -128,18 +254,20 @@ export function GameBoardScreen({
 
   const handleCardTap = async (index: number) => {
     if (!isMyOperativeTurn || busy) return;
-    if (pendingCardIndex === index) {
-      setPendingCardIndex(null);
+    if (myMarkedCard === index) {
+      // 2º toque na mesma carta revela
+      onMarkCard(null);
       await onRevealCard(index);
     } else {
-      setPendingCardIndex(index);
+      soundEffects.mark();
+      onMarkCard(index);
     }
   };
 
-  const handleConfirmPending = async () => {
-    if (pendingCardIndex === null || busy) return;
-    const idx = pendingCardIndex;
-    setPendingCardIndex(null);
+  const handleConfirmMarked = async () => {
+    if (myMarkedCard === null || busy) return;
+    const idx = myMarkedCard;
+    onMarkCard(null);
     await onRevealCard(idx);
   };
 
@@ -149,20 +277,90 @@ export function GameBoardScreen({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignora
+      // ignore
     }
   };
 
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+  };
+
+  const allowMultiSpy = Boolean(room.settings.allowMultipleSpymasters);
+  const teamLimit = room.settings.teamPlayerLimit ?? null;
+
   return (
-    <div className="min-h-dvh flex flex-col max-w-4xl mx-auto px-1.5 sm:px-4 py-2 pb-6 gap-2">
-      {/* Barra superior super compacta */}
-      <header className="flex flex-wrap items-center justify-between gap-1.5 px-1">
+    <div className="min-h-dvh flex flex-col max-w-4xl mx-auto px-1.5 sm:px-4 py-2 pb-5 gap-2 relative">
+      {/* Confete discreto na vitória */}
+      {showConfetti && (
+        <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden="true">
+          {Array.from({ length: 24 }).map((_, i) => (
+            <span
+              key={i}
+              style={{
+                left: `${(i * 4.2) % 100}%`,
+                animationDelay: `${(i % 6) * 0.14}s`,
+              }}
+              className={`absolute top-0 w-2.5 h-2.5 rounded-xs animate-confetti ${
+                CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+              }`}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Banner animado rápido na troca de turno */}
+      {turnBannerTeam && (
+        <div className="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 animate-turn-banner">
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 shadow-2xl font-black text-sm ${ROLE_VISUALS[turnBannerTeam].badgeBg} ${ROLE_VISUALS[turnBannerTeam].badgeText} ${ROLE_VISUALS[turnBannerTeam].badgeBorder}`}
+          >
+            <RoleIcon role={turnBannerTeam} className="w-4 h-4" />
+            <span>{t.turnChangedTo(getTeamName(turnBannerTeam))}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Spotlight de Nova Dica */}
+      {clueSpotlight && !isFinished && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+          onClick={() => setClueSpotlight(null)}
+        >
+          <div
+            className={`w-full max-w-xs rounded-3xl border-2 p-5 text-center shadow-2xl space-y-2 ${ROLE_VISUALS[clueSpotlight.team].badgeBg} ${ROLE_VISUALS[clueSpotlight.team].badgeText} ${ROLE_VISUALS[clueSpotlight.team].badgeBorder}`}
+          >
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest opacity-90">
+              <Sparkles className="w-4 h-4" />
+              <span>{t.clueSpotlightTitle}</span>
+            </div>
+            <div className="text-3xl font-black tracking-wide uppercase">
+              {clueSpotlight.word}{' '}
+              <span className="inline-flex items-center justify-center rounded-xl bg-black/30 px-2.5 py-0.5 ml-1">
+                {clueSpotlight.count === null ? '∞' : clueSpotlight.count}
+              </span>
+            </div>
+            <p className="text-xs font-semibold opacity-90">
+              {getTeamName(clueSpotlight.team)} • {clueSpotlight.givenBy}
+            </p>
+            <p className="text-[10px] opacity-75 pt-1">{t.tapToContinue}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Barra superior com cor dinâmica do turno */}
+      <header
+        className={`flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl border transition-colors duration-300 ${
+          isFinished ? 'bg-slate-900 border-slate-800' : `${activeVisual.bannerBg} ${activeVisual.bannerBorder}`
+        }`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => void handleCopyLink()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 px-2 py-1.5 text-xs font-black tracking-widest text-amber-400"
-            title="Copiar link da sala"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-black tracking-widest text-amber-400"
+            title={t.copyLink}
           >
             <span>{room.code}</span>
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-slate-400" />}
@@ -172,14 +370,14 @@ export function GameBoardScreen({
             status={connectionStatus}
             isOnlineMode={isRealtimeOnline}
             reconnecting={reconnecting}
+            t={t}
             onReconnectNow={onReconnectNow}
           />
 
           <button
             type="button"
             onClick={() => setRolePickerOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 px-2 py-1.5 text-[11px] font-semibold text-slate-200 truncate"
-            title="Ver jogadores ou escolher equipe"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 truncate"
           >
             {isSpymaster ? (
               <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -188,40 +386,43 @@ export function GameBoardScreen({
             )}
             <span className="truncate">
               {me.team && me.role
-                ? `${ROLE_VISUALS[me.team].shortLabel} • ${isSpymaster ? 'Espião' : 'Oper.'}`
-                : 'Equipe'}
+                ? `${ROLE_VISUALS[me.team].shortLabel} • ${isSpymaster ? t.spymaster : t.operatives}`
+                : t.chooseTeamAndRole}
             </span>
           </button>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <InviteButton
-            roomCode={room.code}
-            isOnlineMode={isRealtimeOnline}
-            compact
-          />
+          <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
 
-          {/* Botão Lupa / Zoom vs Compacto */}
+          <InviteButton roomCode={room.code} isOnlineMode={isRealtimeOnline} t={t} compact />
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 p-1.5 text-slate-300 hover:text-white"
+            aria-label="Sound"
+          >
+            {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-500" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
+          </button>
+
           <button
             type="button"
             onClick={() => setIsZoomed((z) => !z)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition ${
               isZoomed
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-900 text-slate-200 border-slate-800 hover:border-slate-700'
+                : 'bg-slate-950/80 text-slate-200 border-slate-800'
             }`}
-            title={isZoomed ? 'Voltar à visão compacta' : 'Ativar lupa para ler melhor'}
           >
             {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isZoomed ? 'Compacto' : 'Lupa'}</span>
+            <span className="hidden sm:inline">{isZoomed ? t.compact : t.zoom}</span>
           </button>
 
-          {/* Histórico de dicas */}
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="relative inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 px-2 py-1.5 text-xs font-bold text-slate-200"
-            title="Histórico de dicas e legenda"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-bold text-slate-200"
           >
             <History className="w-3.5 h-3.5 text-amber-400" />
             {room.clueHistory.length > 0 && (
@@ -231,13 +432,12 @@ export function GameBoardScreen({
             )}
           </button>
 
-          {/* Nova partida (Host) */}
           {isHost && (
             <button
               type="button"
               onClick={() => setNewRoundOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-amber-400/50 px-2 py-1.5 text-xs font-bold text-amber-300"
-              title="Nova partida"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-bold text-amber-300"
+              title={t.newRound}
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -246,17 +446,16 @@ export function GameBoardScreen({
           <button
             type="button"
             onClick={() => void onLeaveRoom()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/50 px-2 py-1.5 text-[11px] font-semibold text-slate-400 hover:text-rose-300"
-            title="Sair da sala"
-            aria-label="Sair da sala"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-rose-500/50 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-rose-300"
+            title={t.leaveRoom}
+            aria-label={t.leaveRoom}
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sair</span>
           </button>
         </div>
       </header>
 
-      {/* Placar compacto das equipes */}
+      {/* Placar compacto das equipes + membros */}
       <div className={`grid gap-1.5 px-1 ${room.turnOrder.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {room.turnOrder.map((teamId) => {
           const v = ROLE_VISUALS[teamId];
@@ -264,40 +463,67 @@ export function GameBoardScreen({
           const isEliminated = room.eliminatedTeams.includes(teamId);
           const isActive = !isFinished && activeTeam === teamId;
           const isWinner = isFinished && room.outcome?.winners.includes(teamId);
+          const members = room.players.filter((p) => p.team === teamId);
 
           return (
-            <div
+            <button
               key={teamId}
-              className={`flex items-center justify-between rounded-xl border px-2.5 py-1.5 transition ${
+              type="button"
+              onClick={() => setRolePickerOpen(true)}
+              className={`text-left flex flex-col gap-1 rounded-xl border px-2.5 py-1.5 transition ${
                 isEliminated
                   ? 'bg-zinc-950/80 border-zinc-800 text-zinc-500 line-through opacity-70'
                   : isActive || isWinner
-                    ? `${v.bannerBg} ${v.bannerBorder} ring-2 ${v.ringClass} text-white`
+                    ? `${v.bannerBg} ${v.bannerBorder} ring-2 ${v.ringClass} text-white shadow-lg`
                     : 'bg-slate-900/80 border-slate-800 text-slate-300'
               }`}
             >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md ${v.badgeBg} ${v.badgeText} shrink-0`}>
-                  {isEliminated ? <Skull className="w-3 h-3" /> : <RoleIcon role={teamId} className="w-3 h-3" />}
-                </span>
-                <span className="text-[11px] sm:text-xs font-extrabold truncate">
-                  {v.label}
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md ${v.badgeBg} ${v.badgeText} shrink-0`}>
+                    {isEliminated ? <Skull className="w-3 h-3" /> : <RoleIcon role={teamId} className="w-3 h-3" />}
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-extrabold truncate">
+                    {teamId === 'red' ? t.teamRed : teamId === 'blue' ? t.teamBlue : t.teamGreen}
+                  </span>
+                </div>
+                <span className="text-base sm:text-lg font-black tabular-nums leading-none">
+                  {remaining}
                 </span>
               </div>
-              <span className="text-base sm:text-lg font-black tabular-nums leading-none">
-                {remaining}
-              </span>
-            </div>
+
+              {/* Lista compacta de membros com ícone de Espião / inicial */}
+              {members.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {members.slice(0, 5).map((m) => (
+                    <span
+                      key={m.id}
+                      className="inline-flex items-center gap-0.5 rounded bg-black/30 px-1 py-0.2 text-[9px] font-semibold text-slate-200 max-w-[74px] truncate"
+                    >
+                      {m.role === 'spymaster' ? (
+                        <Eye className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      )}
+                      <span className="truncate">{m.name}</span>
+                    </span>
+                  ))}
+                  {members.length > 5 && (
+                    <span className="text-[9px] text-slate-400">+{members.length - 5}</span>
+                  )}
+                </div>
+              )}
+            </button>
           );
         })}
       </div>
 
-      {/* Banner de Status do Turno ou Fim de Jogo */}
+      {/* Banner de Turno ou Fim de Jogo */}
       {isFinished && room.outcome ? (
         <div className="mx-1 rounded-2xl bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-amber-500/20 border border-amber-400/60 p-3 text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 text-amber-300 font-black text-sm uppercase tracking-wider">
             <Trophy className="w-4 h-4" />
-            <span>Fim de Partida</span>
+            <span>{t.gameOver}</span>
           </div>
           <p className="text-sm sm:text-base font-bold text-white">{room.outcome.summary}</p>
           {isHost && (
@@ -307,26 +533,24 @@ export function GameBoardScreen({
               className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 text-xs sm:text-sm transition"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Nova Partida</span>
+              <span>{t.newRound}</span>
             </button>
           )}
         </div>
       ) : (
-        <div className={`mx-1 rounded-xl border px-3 py-2 ${activeVisual.bannerBg} ${activeVisual.bannerBorder}`}>
+        <div className={`mx-1 rounded-xl border px-3 py-2 transition-colors duration-300 ${activeVisual.bannerBg} ${activeVisual.bannerBorder}`}>
           {room.phase === 'spymaster' ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white">
                   <RoleIcon role={activeTeam} className="w-4 h-4 shrink-0" />
                   <span>
-                    {isMySpymasterTurn
-                      ? 'Sua vez! Envie uma dica para seus Operativos'
-                      : `Vez do Espião Mestre (${getTeamLabel(activeTeam)})`}
+                    {isMySpymasterTurn ? t.yourTurnSpy : t.turnOfSpy(getTeamName(activeTeam))}
                   </span>
                 </div>
                 {isSpymaster && (
                   <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
-                    MAPA ATIVO
+                    {t.mapActive}
                   </span>
                 )}
               </div>
@@ -338,11 +562,10 @@ export function GameBoardScreen({
                       type="text"
                       value={clueWord}
                       onChange={(e) => {
-                        // Impede espaços diretamente ao digitar no celular
                         setClueWord(e.target.value.replace(/\s+/g, ''));
                         setClueError(null);
                       }}
-                      placeholder="1 palavra (sem espaços)"
+                      placeholder={t.cluePlaceholder}
                       maxLength={28}
                       className="flex-1 min-w-0 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm font-bold uppercase text-white placeholder:normal-case placeholder:font-normal placeholder:text-slate-500"
                     />
@@ -352,14 +575,13 @@ export function GameBoardScreen({
                       className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 px-3.5 py-2 text-xs sm:text-sm font-black text-slate-950 shrink-0"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>Enviar</span>
+                      <span>{t.send}</span>
                     </button>
                   </div>
 
-                  {/* Seletor rápido de número (0 a 9 ou ∞) */}
                   <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
                     <span className="text-[10px] font-bold uppercase text-slate-300 mr-1 shrink-0">
-                      Qtd:
+                      {t.qty}
                     </span>
                     {CLUE_NUMBERS.map((num) => {
                       const selected = clueCount === num;
@@ -385,7 +607,6 @@ export function GameBoardScreen({
               )}
             </div>
           ) : (
-            /* Fase dos Operativos */
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-black ${activeVisual.badgeBg} ${activeVisual.badgeText}`}>
@@ -397,14 +618,14 @@ export function GameBoardScreen({
                 </span>
                 <div className="text-[11px] sm:text-xs text-slate-200 leading-tight">
                   <div className="font-bold">
-                    {isMyOperativeTurn ? 'Toque em uma carta (2× confirma)' : `Operativos (${activeVisual.label})`}
+                    {isMyOperativeTurn ? t.tapToMarkConfirm : `${t.operatives} (${getTeamName(activeTeam)})`}
                   </div>
                   <div className="text-slate-300/80">
-                    Palpites:{' '}
+                    {t.guesses}{' '}
                     {room.guessesRemaining === null
-                      ? '∞ (ilimitado)'
-                      : `${room.guessesRemaining} restante(s)${
-                          room.currentClue?.count ? ` (dica ${room.currentClue.count} + 1 bônus)` : ''
+                      ? t.unlimited
+                      : `${t.remaining(room.guessesRemaining)}${
+                          room.currentClue?.count ? t.bonusSuffix(room.currentClue.count) : ''
                         }`}
                   </div>
                 </div>
@@ -415,13 +636,13 @@ export function GameBoardScreen({
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    setPendingCardIndex(null);
+                    onMarkCard(null);
                     void onEndTurn();
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-slate-950/90 hover:bg-slate-900 border border-slate-600 px-2.5 py-1.5 text-xs font-bold text-white transition"
                 >
                   <Flag className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Encerrar turno</span>
+                  <span>{t.endTurn}</span>
                 </button>
               )}
             </div>
@@ -429,34 +650,38 @@ export function GameBoardScreen({
         </div>
       )}
 
-      {/* Barra de confirmação explícita quando uma carta foi selecionada no 1º toque */}
-      {isMyOperativeTurn && pendingCardIndex !== null && (
+      {/* Barra de confirmação quando o jogador marcou uma carta */}
+      {isMyOperativeTurn && myMarkedCard !== null && (
         <div className="mx-1 flex items-center justify-between gap-2 rounded-xl bg-amber-500/20 border border-amber-400 px-3 py-2">
           <span className="text-xs sm:text-sm font-bold text-amber-100 truncate">
-            Revelar <strong className="text-white">{room.words[pendingCardIndex]}</strong>?
+            {t.revealPrompt(room.words[myMarkedCard])}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setPendingCardIndex(null)}
+              onClick={() => onMarkCard(null)}
               className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-slate-300"
             >
-              Cancelar
+              {t.cancel}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleConfirmPending()}
+              onClick={() => void handleConfirmMarked()}
               className="rounded-lg bg-amber-400 hover:bg-amber-300 px-3 py-1.5 text-xs font-black text-slate-950"
             >
-              Confirmar
+              {t.confirmReveal}
             </button>
           </div>
         </div>
       )}
 
-      {/* TABULEIRO 5x5 ou 6x6 (Compacto sem scroll lateral ou Lupa 3 colunas) */}
-      <main className="flex-1 flex flex-col justify-center">
+      {/* TABULEIRO com borda colorida do turno */}
+      <main
+        className={`flex-1 flex flex-col justify-center rounded-2xl border-2 p-1 sm:p-2 transition-colors duration-300 ${
+          isFinished ? 'border-slate-800/80' : activeVisual.bannerBorder
+        }`}
+      >
         <div
           className={`grid w-full ${
             isZoomed
@@ -477,46 +702,43 @@ export function GameBoardScreen({
               isFinished={isFinished}
               secretRole={effectiveKeyMap ? effectiveKeyMap[idx] ?? null : null}
               revealed={room.revealed[String(idx)]}
+              markedBy={marksByCard[idx] ?? []}
+              justRevealedAnim={cardAnims[idx] ?? null}
               canGuess={isMyOperativeTurn && !busy}
-              isPendingConfirm={pendingCardIndex === idx}
+              isMyMark={myMarkedCard === idx}
               onSelect={(cardIdx) => void handleCardTap(cardIdx)}
             />
           ))}
         </div>
       </main>
 
-      {/* Rodapé discreto indicando visão e dica de lupa no 6x6 */}
       <footer className="flex items-center justify-between px-1 text-[10px] sm:text-xs text-slate-400">
-        <span>
-          {isSpymaster
-            ? 'Visão do Espião Mestre (mapa secreto protegido)'
-            : 'Visão do Operativo (mapa oculto)'}
-        </span>
+        <span>{isSpymaster ? t.spymasterView : t.operativeView}</span>
         {gridDim === 6 && !isZoomed && (
           <button
             type="button"
             onClick={() => setIsZoomed(true)}
             className="text-amber-300 font-semibold underline"
           >
-            Palavras pequenas? Use a Lupa
+            {t.smallWordsHint}
           </button>
         )}
       </footer>
 
-      {/* Modal de Histórico de Dicas e Legenda */}
       <ClueHistoryModal
         open={historyOpen}
         clues={room.clueHistory}
         is3Teams={room.settings.mode === '3teams'}
+        t={t}
         onClose={() => setHistoryOpen(false)}
       />
 
-      {/* Modal de Nova Partida (Host) */}
       {newRoundOpen && (
         <NewRoundModal
           open={newRoundOpen}
           currentSettings={room.settings}
           busy={busy}
+          t={t}
           onClose={() => setNewRoundOpen(false)}
           onStartDirect={async (settings, shuffleTeams) => {
             await onStartNewRound(settings, shuffleTeams);
@@ -529,7 +751,7 @@ export function GameBoardScreen({
         />
       )}
 
-      {/* Modal de Jogadores / Entrada Tardia na Equipe */}
+      {/* Modal de Jogadores e Equipes */}
       {rolePickerOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-xs p-2 sm:p-4"
@@ -542,7 +764,7 @@ export function GameBoardScreen({
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
               <div className="flex items-center gap-2 font-bold text-slate-100">
                 <Users className="w-4 h-4 text-amber-400" />
-                <span>Jogadores na Sala ({room.players.length})</span>
+                <span>{t.playersInRoom(room.players.length)}</span>
               </div>
               <button
                 type="button"
@@ -556,15 +778,22 @@ export function GameBoardScreen({
               {room.turnOrder.map((teamId) => {
                 const v = ROLE_VISUALS[teamId];
                 const teamPlayers = room.players.filter((p) => p.team === teamId);
-                const hasSpy = teamPlayers.some((p) => p.role === 'spymaster');
-                const canClaimSpy = !hasSpy && me.role !== 'operative';
+                const spymasters = teamPlayers.filter((p) => p.role === 'spymaster');
+                const isTeamFull =
+                  teamLimit !== null &&
+                  me.team !== teamId &&
+                  teamPlayers.length >= teamLimit;
+                const canClaimSpy =
+                  !isTeamFull &&
+                  (allowMultiSpy || spymasters.length === 0) &&
+                  me.role !== 'operative';
 
                 return (
                   <div key={teamId} className={`rounded-xl border p-3 space-y-2 ${v.bannerBg} ${v.bannerBorder}`}>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 font-bold text-sm text-white">
                         <RoleIcon role={teamId} className="w-4 h-4" />
-                        <span>{getTeamLabel(teamId)}</span>
+                        <span>{getTeamName(teamId)}</span>
                       </div>
                       <div className="flex gap-1.5">
                         {canClaimSpy && (
@@ -577,10 +806,10 @@ export function GameBoardScreen({
                             }}
                             className="rounded-md bg-amber-500 px-2 py-1 text-[11px] font-bold text-slate-950"
                           >
-                            + Espião
+                            + {t.spymaster}
                           </button>
                         )}
-                        {!(me.team === teamId && me.role === 'operative') && (
+                        {!isTeamFull && !(me.team === teamId && me.role === 'operative') && (
                           <button
                             type="button"
                             disabled={busy}
@@ -590,33 +819,46 @@ export function GameBoardScreen({
                             }}
                             className="rounded-md bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-100"
                           >
-                            + Operativo
+                            + {t.operatives}
                           </button>
                         )}
                       </div>
                     </div>
                     <ul className="space-y-1 text-xs text-slate-200">
                       {teamPlayers.length === 0 ? (
-                        <li className="text-slate-400 italic">Nenhum jogador</li>
+                        <li className="text-slate-400 italic">—</li>
                       ) : (
-                        teamPlayers.map((p) => (
-                          <li key={p.id} className="flex items-center justify-between">
-                            <span>
-                              {p.name} {p.id === me.id && <strong className="text-amber-300">(Você)</strong>}
-                            </span>
-                            <span className="text-[10px] uppercase font-bold opacity-80">
-                              {p.role === 'spymaster' ? 'Espião' : 'Operativo'}
-                            </span>
-                          </li>
-                        ))
+                        teamPlayers.map((p) => {
+                          const online = !presenceMap[p.id] || presenceMap[p.id].status === 'online';
+                          return (
+                            <li key={p.id} className="flex items-center justify-between">
+                              <span className="flex items-center gap-1.5">
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    online ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                                  }`}
+                                />
+                                {p.role === 'spymaster' ? (
+                                  <Eye className="w-3 h-3 text-amber-300" />
+                                ) : (
+                                  <UserCheck className="w-3 h-3 text-sky-300" />
+                                )}
+                                <span>
+                                  {p.name} {p.id === me.id && <strong className="text-amber-300">{t.youTag}</strong>}
+                                </span>
+                                {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
+                              </span>
+                              <span className="text-[10px] uppercase font-bold opacity-80">
+                                {p.role === 'spymaster' ? t.spymaster : t.operatives}
+                              </span>
+                            </li>
+                          );
+                        })
                       )}
                     </ul>
                   </div>
                 );
               })}
-              <p className="text-[11px] text-slate-400">
-                Por segurança, Operativos não podem virar Espião Mestre no meio de uma rodada em andamento.
-              </p>
             </div>
           </div>
         </div>

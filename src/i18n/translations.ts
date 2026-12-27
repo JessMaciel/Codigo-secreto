@@ -1,0 +1,538 @@
+export type UILanguage = 'pt' | 'en' | 'fr';
+
+export const UI_LANGUAGE_STORAGE_KEY = 'codigo_secreto_ui_lang';
+
+export const UI_LANGUAGE_OPTIONS: readonly {
+  id: UILanguage;
+  label: string;
+  short: string;
+  flag: string;
+}[] = [
+  { id: 'pt', label: 'Português', short: 'PT', flag: '🇧🇷' },
+  { id: 'en', label: 'English', short: 'EN', flag: '🇺🇸' },
+  { id: 'fr', label: 'Français', short: 'FR', flag: '🇫🇷' },
+];
+
+export function getSavedUILanguage(): UILanguage {
+  try {
+    const saved = localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
+    if (saved === 'pt' || saved === 'en' || saved === 'fr') {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return 'pt';
+}
+
+export function saveUILanguage(lang: UILanguage): void {
+  try {
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // ignore
+  }
+}
+
+export interface Translations {
+  appTitle: string;
+  appTagline: string;
+  uiLanguageTitle: string;
+  uiLanguageNote: string;
+  deckLanguageLabel: string;
+  // Connection
+  connected: string;
+  reconnecting: string;
+  disconnected: string;
+  connectionStatusTitle: string;
+  currentState: string;
+  onlineModeTitle: string;
+  onlineModeDesc: string;
+  demoModeTitle: string;
+  demoModeDesc: string;
+  reconnectNow: string;
+  reconnectingBtn: string;
+  onlineBanner: string;
+  demoBanner: string;
+  // Home
+  yourNickname: string;
+  nicknamePlaceholder: string;
+  createRoom: string;
+  join: string;
+  gameMode: string;
+  twoTeams: string;
+  twoTeamsDesc: string;
+  threeTeams: string;
+  threeTeamsDesc: string;
+  symmetricMode: string;
+  symmetricModeDesc: string;
+  suddenDeath: string;
+  suddenDeathDesc: string;
+  teamSettings: string;
+  freeTeams: string;
+  freeTeamsDesc: string;
+  teamLimitLabel: string;
+  noLimit: string;
+  playersPerTeam: (n: number) => string;
+  allowMultiSpymasters: string;
+  allowMultiSpymastersDesc: string;
+  roomCode: string;
+  roomCodePlaceholder: string;
+  createAndInvite: string;
+  enterRoom: string;
+  connecting: string;
+  footerNote: string;
+  errNickname: string;
+  errRoomCode: string;
+  // Lobby
+  playersCount: (n: number) => string;
+  leaveRoom: string;
+  copyLink: string;
+  linkCopied: string;
+  inviteFriends: string;
+  inviteShort: string;
+  roomRules: string;
+  youAreHost: string;
+  chooseTeamAndRole: string;
+  leaveTeam: string;
+  spymaster: string;
+  operatives: string;
+  noSpymasterYet: string;
+  noOperativeYet: string;
+  joinAsSpymaster: string;
+  joinAsOperative: string;
+  waitingChoice: string;
+  incompleteTeams: string;
+  missing: string;
+  shuffle: string;
+  startGame: string;
+  starting: string;
+  waitingHost: string;
+  youTag: string;
+  // Board & Turn
+  yourTurnSpy: string;
+  turnOfSpy: (team: string) => string;
+  mapActive: string;
+  cluePlaceholder: string;
+  send: string;
+  qty: string;
+  tapToMarkConfirm: string;
+  guesses: string;
+  unlimited: string;
+  remaining: (n: number) => string;
+  bonusSuffix: (n: number) => string;
+  endTurn: string;
+  revealPrompt: (word: string) => string;
+  markPrompt: (word: string) => string;
+  cancel: string;
+  confirmReveal: string;
+  gameOver: string;
+  newRound: string;
+  spymasterView: string;
+  operativeView: string;
+  smallWordsHint: string;
+  compact: string;
+  zoom: string;
+  // Modals
+  clueHistoryTitle: string;
+  accessibilityLegend: string;
+  cluesInMatch: (n: number) => string;
+  noCluesYet: string;
+  playersInRoom: (n: number) => string;
+  newRoundDesc: string;
+  shuffleTeamsAuto: string;
+  startNewBoardNow: string;
+  backToLobby: string;
+  demoInviteTitle: string;
+  demoInviteDesc1: string;
+  demoInviteDesc2: string;
+  copyLinkAnyway: string;
+  gotIt: string;
+  clueSpotlightTitle: string;
+  tapToContinue: string;
+  turnChangedTo: (team: string) => string;
+  onlineStatus: string;
+  reconnectingStatus: string;
+  // Teams & roles
+  teamRed: string;
+  teamBlue: string;
+  teamGreen: string;
+  neutral: string;
+  assassin: string;
+  teamPrefix: (label: string) => string;
+}
+
+const PT: Translations = {
+  appTitle: 'CÓDIGO SECRETO',
+  appTagline: 'Crie uma sala, compartilhe o link e jogue no celular em 2 ou 3 equipes — sem cadastro.',
+  uiLanguageTitle: 'Idioma da sua tela',
+  uiLanguageNote: 'Muda apenas para você. O idioma das cartas é escolhido pelo anfitrião.',
+  deckLanguageLabel: 'Idioma das Cartas (Baralho)',
+  connected: 'Conectado',
+  reconnecting: 'Reconectando...',
+  disconnected: 'Desconectado',
+  connectionStatusTitle: 'Status da Conexão',
+  currentState: 'Estado atual',
+  onlineModeTitle: 'Modo Online (Supabase Realtime)',
+  onlineModeDesc: 'Sua sessão fica salva automaticamente. Se você sair para outro app e voltar, o jogo reconecta sem perder sua equipe ou papel.',
+  demoModeTitle: 'Modo Demo Local (sem servidor online)',
+  demoModeDesc: 'As variáveis de ambiente do Supabase não foram encontradas nesta hospedagem. Outros celulares não conseguirão entrar até configurá-las:',
+  reconnectNow: 'Reconectar agora',
+  reconnectingBtn: 'Reconectando...',
+  onlineBanner: 'Servidor Online (Supabase Realtime) conectado. Qualquer jogador com o código ou link entra em tempo real.',
+  demoBanner: 'Modo Demo Local: variáveis do Supabase não configuradas. Teste abrindo 2 abas neste mesmo navegador.',
+  yourNickname: 'Seu Apelido',
+  nicknamePlaceholder: 'Ex.: Agente Ana',
+  createRoom: 'Criar Sala',
+  join: 'Entrar',
+  gameMode: 'Modo da Partida',
+  twoTeams: '2 Equipes',
+  twoTeamsDesc: 'Clássico 5×5 (25 palavras) • 9/8 + 7 neutras + 1 assassino',
+  threeTeams: '3 Equipes',
+  threeTeamsDesc: '6×6 (36 palavras) • Vermelha, Azul e Verde',
+  symmetricMode: 'Modo simétrico (9/9/9)',
+  symmetricModeDesc: '9 palavras para cada equipe + 8 neutras + 1 assassino.',
+  suddenDeath: 'Morte súbita no assassino',
+  suddenDeathDesc: 'Se ligado, revelar o assassino encerra a partida na hora.',
+  teamSettings: 'Tamanho das Equipes',
+  freeTeams: 'Equipes Livres',
+  freeTeamsDesc: 'Qualquer quantidade de jogadores por equipe',
+  teamLimitLabel: 'Limite por equipe',
+  noLimit: 'Livre',
+  playersPerTeam: (n) => `Máx ${n}`,
+  allowMultiSpymasters: 'Permitir vários Espiões Mestres por equipe',
+  allowMultiSpymastersDesc: 'Padrão: 1 Espião Mestre por equipe e vários Operativos.',
+  roomCode: 'Código da Sala',
+  roomCodePlaceholder: 'Ex.: K7M4',
+  createAndInvite: 'Criar Sala e Convidar',
+  enterRoom: 'Entrar na Sala',
+  connecting: 'Conectando...',
+  footerNote: '300+ palavras em PT/EN/FR • Acessível • Mobile-first',
+  errNickname: 'Escolha um apelido com pelo menos 2 caracteres.',
+  errRoomCode: 'Digite o código da sala (ex.: K7M4).',
+  playersCount: (n) => `${n} ${n === 1 ? 'jogador' : 'jogadores'}`,
+  leaveRoom: 'Sair da sala',
+  copyLink: 'Copiar Link',
+  linkCopied: 'Link Copiado!',
+  inviteFriends: 'Convidar Amigos',
+  inviteShort: 'Convidar',
+  roomRules: 'Regras da Partida',
+  youAreHost: 'Você é o Anfitrião',
+  chooseTeamAndRole: 'Escolha sua Equipe e Papel',
+  leaveTeam: 'Ficar sem equipe',
+  spymaster: 'Espião Mestre',
+  operatives: 'Operativos',
+  noSpymasterYet: 'Nenhum Espião ainda',
+  noOperativeYet: 'Nenhum Operativo ainda',
+  joinAsSpymaster: 'Entrar como Espião',
+  joinAsOperative: 'Entrar como Operativo',
+  waitingChoice: 'Aguardando escolha',
+  incompleteTeams: 'Equipes incompletas:',
+  missing: 'falta',
+  shuffle: 'Embaralhar',
+  startGame: 'Iniciar Partida',
+  starting: 'Iniciando...',
+  waitingHost: 'Aguardando o anfitrião iniciar a partida...',
+  youTag: '(Você)',
+  yourTurnSpy: 'Sua vez! Envie uma dica para seus Operativos',
+  turnOfSpy: (team) => `Vez do Espião Mestre (${team})`,
+  mapActive: 'MAPA ATIVO',
+  cluePlaceholder: '1 palavra (sem espaços)',
+  send: 'Enviar',
+  qty: 'Qtd:',
+  tapToMarkConfirm: 'Toque para marcar • 2º toque revela',
+  guesses: 'Palpites:',
+  unlimited: '∞ (ilimitado)',
+  remaining: (n) => `${n} restante(s)`,
+  bonusSuffix: (n) => ` (dica ${n} + 1 bônus)`,
+  endTurn: 'Encerrar turno',
+  revealPrompt: (word) => `Revelar ${word}?`,
+  markPrompt: (word) => `${word} marcada pela equipe`,
+  cancel: 'Cancelar',
+  confirmReveal: 'Revelar Carta',
+  gameOver: 'Fim de Partida',
+  newRound: 'Nova Partida',
+  spymasterView: 'Visão do Espião Mestre (mapa secreto protegido)',
+  operativeView: 'Visão do Operativo (mapa oculto)',
+  smallWordsHint: 'Palavras pequenas? Use a Lupa',
+  compact: 'Compacto',
+  zoom: 'Lupa',
+  clueHistoryTitle: 'Histórico de Dicas & Legenda',
+  accessibilityLegend: 'Legenda de Acessibilidade',
+  cluesInMatch: (n) => `Dicas desta partida (${n})`,
+  noCluesYet: 'Nenhuma dica enviada ainda nesta partida.',
+  playersInRoom: (n) => `Jogadores na Sala (${n})`,
+  newRoundDesc: 'Todos os jogadores continuam na mesma sala. Inicie um novo tabuleiro agora ou volte ao lobby para trocar papéis.',
+  shuffleTeamsAuto: 'Embaralhar equipes e sortear novos Espiões Mestres automaticamente',
+  startNewBoardNow: 'Sortear Novo Tabuleiro Agora',
+  backToLobby: 'Voltar ao Lobby (Escolher Equipes)',
+  demoInviteTitle: 'Modo Demo Local Ativo',
+  demoInviteDesc1: 'Você está no Modo Demo Local. Salas criadas aqui só funcionam dentro deste mesmo navegador.',
+  demoInviteDesc2: 'Para convidar amigos em outros celulares, cadastre as variáveis do Supabase na hospedagem:',
+  copyLinkAnyway: 'Copiar link mesmo assim',
+  gotIt: 'Entendi',
+  clueSpotlightTitle: 'Nova Dica do Espião!',
+  tapToContinue: 'Toque para continuar',
+  turnChangedTo: (team) => `Vez da ${team}!`,
+  onlineStatus: 'online',
+  reconnectingStatus: 'reconectando',
+  teamRed: 'Vermelha',
+  teamBlue: 'Azul',
+  teamGreen: 'Verde',
+  neutral: 'Neutra',
+  assassin: 'Assassino',
+  teamPrefix: (label) => `Equipe ${label}`,
+};
+
+const EN: Translations = {
+  appTitle: 'CODENAMES',
+  appTagline: 'Create a room, share the link, and play on mobile in 2 or 3 teams — no sign-up required.',
+  uiLanguageTitle: 'Your screen language',
+  uiLanguageNote: 'Changes only for you. The card deck language is chosen by the host.',
+  deckLanguageLabel: 'Card Deck Language',
+  connected: 'Connected',
+  reconnecting: 'Reconnecting...',
+  disconnected: 'Disconnected',
+  connectionStatusTitle: 'Connection Status',
+  currentState: 'Current state',
+  onlineModeTitle: 'Online Mode (Supabase Realtime)',
+  onlineModeDesc: 'Your session is saved automatically. If you switch apps and come back, the game reconnects with your team and role intact.',
+  demoModeTitle: 'Local Demo Mode (no online server)',
+  demoModeDesc: 'Supabase environment variables were not found on this host. Other phones cannot join until configured:',
+  reconnectNow: 'Reconnect now',
+  reconnectingBtn: 'Reconnecting...',
+  onlineBanner: 'Online Server (Supabase Realtime) connected. Anyone with the code or link can join live.',
+  demoBanner: 'Local Demo Mode: Supabase env vars missing. Test by opening 2 tabs in this browser.',
+  yourNickname: 'Your Nickname',
+  nicknamePlaceholder: 'e.g. Agent Alex',
+  createRoom: 'Create Room',
+  join: 'Join',
+  gameMode: 'Game Mode',
+  twoTeams: '2 Teams',
+  twoTeamsDesc: 'Classic 5×5 (25 words) • 9/8 + 7 neutral + 1 assassin',
+  threeTeams: '3 Teams',
+  threeTeamsDesc: '6×6 (36 words) • Red, Blue, and Green',
+  symmetricMode: 'Symmetric mode (9/9/9)',
+  symmetricModeDesc: '9 words per team + 8 neutral + 1 assassin.',
+  suddenDeath: 'Sudden death on assassin',
+  suddenDeathDesc: 'If enabled, revealing the assassin ends the match immediately.',
+  teamSettings: 'Team Size',
+  freeTeams: 'Open Teams',
+  freeTeamsDesc: 'Any number of players per team',
+  teamLimitLabel: 'Limit per team',
+  noLimit: 'Open',
+  playersPerTeam: (n) => `Max ${n}`,
+  allowMultiSpymasters: 'Allow multiple Spymasters per team',
+  allowMultiSpymastersDesc: 'Default: 1 Spymaster per team and multiple Operatives.',
+  roomCode: 'Room Code',
+  roomCodePlaceholder: 'e.g. K7M4',
+  createAndInvite: 'Create Room & Invite',
+  enterRoom: 'Join Room',
+  connecting: 'Connecting...',
+  footerNote: '300+ words in PT/EN/FR • Accessible • Mobile-first',
+  errNickname: 'Choose a nickname with at least 2 characters.',
+  errRoomCode: 'Enter the room code (e.g. K7M4).',
+  playersCount: (n) => `${n} ${n === 1 ? 'player' : 'players'}`,
+  leaveRoom: 'Leave room',
+  copyLink: 'Copy Link',
+  linkCopied: 'Link Copied!',
+  inviteFriends: 'Invite Friends',
+  inviteShort: 'Invite',
+  roomRules: 'Match Rules',
+  youAreHost: 'You are the Host',
+  chooseTeamAndRole: 'Choose Your Team & Role',
+  leaveTeam: 'Leave team',
+  spymaster: 'Spymaster',
+  operatives: 'Operatives',
+  noSpymasterYet: 'No Spymaster yet',
+  noOperativeYet: 'No Operative yet',
+  joinAsSpymaster: 'Join as Spymaster',
+  joinAsOperative: 'Join as Operative',
+  waitingChoice: 'Waiting to pick',
+  incompleteTeams: 'Incomplete teams:',
+  missing: 'missing',
+  shuffle: 'Shuffle',
+  startGame: 'Start Match',
+  starting: 'Starting...',
+  waitingHost: 'Waiting for the host to start the match...',
+  youTag: '(You)',
+  yourTurnSpy: 'Your turn! Send a clue to your Operatives',
+  turnOfSpy: (team) => `${team} Spymaster's turn`,
+  mapActive: 'MAP ACTIVE',
+  cluePlaceholder: '1 word (no spaces)',
+  send: 'Send',
+  qty: 'Count:',
+  tapToMarkConfirm: 'Tap to mark • 2nd tap reveals',
+  guesses: 'Guesses:',
+  unlimited: '∞ (unlimited)',
+  remaining: (n) => `${n} left`,
+  bonusSuffix: (n) => ` (clue ${n} + 1 bonus)`,
+  endTurn: 'End turn',
+  revealPrompt: (word) => `Reveal ${word}?`,
+  markPrompt: (word) => `${word} marked`,
+  cancel: 'Cancel',
+  confirmReveal: 'Reveal Card',
+  gameOver: 'Game Over',
+  newRound: 'New Match',
+  spymasterView: 'Spymaster View (secret key protected)',
+  operativeView: 'Operative View (secret key hidden)',
+  smallWordsHint: 'Small words? Use Zoom',
+  compact: 'Compact',
+  zoom: 'Zoom',
+  clueHistoryTitle: 'Clue History & Legend',
+  accessibilityLegend: 'Accessibility Legend',
+  cluesInMatch: (n) => `Clues in this match (${n})`,
+  noCluesYet: 'No clues sent yet in this match.',
+  playersInRoom: (n) => `Players in Room (${n})`,
+  newRoundDesc: 'All players stay in the same room. Start a new board now or return to the lobby to switch roles.',
+  shuffleTeamsAuto: 'Shuffle teams and assign new Spymasters automatically',
+  startNewBoardNow: 'Deal New Board Now',
+  backToLobby: 'Back to Lobby (Pick Teams)',
+  demoInviteTitle: 'Local Demo Mode Active',
+  demoInviteDesc1: 'You are in Local Demo Mode. Rooms created here only work inside this browser.',
+  demoInviteDesc2: 'To invite friends on other phones, configure the Supabase env vars on your host:',
+  copyLinkAnyway: 'Copy link anyway',
+  gotIt: 'Got it',
+  clueSpotlightTitle: 'New Spymaster Clue!',
+  tapToContinue: 'Tap to continue',
+  turnChangedTo: (team) => `${team}'s Turn!`,
+  onlineStatus: 'online',
+  reconnectingStatus: 'reconnecting',
+  teamRed: 'Red',
+  teamBlue: 'Blue',
+  teamGreen: 'Green',
+  neutral: 'Neutral',
+  assassin: 'Assassin',
+  teamPrefix: (label) => `${label} Team`,
+};
+
+const FR: Translations = {
+  appTitle: 'CODE SECRET',
+  appTagline: 'Créez un salon, partagez le lien et jouez sur mobile en 2 ou 3 équipes — sans inscription.',
+  uiLanguageTitle: 'Langue de votre écran',
+  uiLanguageNote: 'Modifie uniquement votre interface. La langue des cartes est choisie par l’hôte.',
+  deckLanguageLabel: 'Langue des Cartes (Paquet)',
+  connected: 'Connecté',
+  reconnecting: 'Reconnexion...',
+  disconnected: 'Déconnecté',
+  connectionStatusTitle: 'État de la Connexion',
+  currentState: 'État actuel',
+  onlineModeTitle: 'Mode En Ligne (Supabase Realtime)',
+  onlineModeDesc: 'Votre session est sauvegardée automatiquement. Si vous changez d’app et revenez, le jeu se reconnecte avec votre équipe et votre rôle.',
+  demoModeTitle: 'Mode Démo Local (sans serveur en ligne)',
+  demoModeDesc: 'Les variables d’environnement Supabase sont absentes sur cet hébergement. Les autres téléphones ne pourront pas rejoindre :',
+  reconnectNow: 'Reconnecter maintenant',
+  reconnectingBtn: 'Reconnexion...',
+  onlineBanner: 'Serveur En Ligne (Supabase Realtime) connecté. Tout joueur avec le code ou le lien peut rejoindre en direct.',
+  demoBanner: 'Mode Démo Local : variables Supabase manquantes. Testez avec 2 onglets dans ce navigateur.',
+  yourNickname: 'Votre Pseudo',
+  nicknamePlaceholder: 'Ex. : Agent Camille',
+  createRoom: 'Créer un Salon',
+  join: 'Rejoindre',
+  gameMode: 'Mode de Jeu',
+  twoTeams: '2 Équipes',
+  twoTeamsDesc: 'Classique 5×5 (25 mots) • 9/8 + 7 neutres + 1 assassin',
+  threeTeams: '3 Équipes',
+  threeTeamsDesc: '6×6 (36 mots) • Rouge, Bleue et Verte',
+  symmetricMode: 'Mode symétrique (9/9/9)',
+  symmetricModeDesc: '9 mots par équipe + 8 neutres + 1 assassin.',
+  suddenDeath: 'Mort subite sur l’assassin',
+  suddenDeathDesc: 'Si activé, révéler l’assassin termine immédiatement la partie.',
+  teamSettings: 'Taille des Équipes',
+  freeTeams: 'Équipes Libres',
+  freeTeamsDesc: 'Nombre illimité de joueurs par équipe',
+  teamLimitLabel: 'Limite par équipe',
+  noLimit: 'Libre',
+  playersPerTeam: (n) => `Max ${n}`,
+  allowMultiSpymasters: 'Autoriser plusieurs Maîtres-Espions par équipe',
+  allowMultiSpymastersDesc: 'Par défaut : 1 Maître-Espion par équipe et plusieurs Agents.',
+  roomCode: 'Code du Salon',
+  roomCodePlaceholder: 'Ex. : K7M4',
+  createAndInvite: 'Créer et Inviter',
+  enterRoom: 'Rejoindre le Salon',
+  connecting: 'Connexion...',
+  footerNote: '300+ mots en PT/EN/FR • Accessible • Mobile-first',
+  errNickname: 'Choisissez un pseudo d’au moins 2 caractères.',
+  errRoomCode: 'Entrez le code du salon (ex. : K7M4).',
+  playersCount: (n) => `${n} ${n === 1 ? 'joueur' : 'joueurs'}`,
+  leaveRoom: 'Quitter le salon',
+  copyLink: 'Copier le Lien',
+  linkCopied: 'Lien Copié !',
+  inviteFriends: 'Inviter des Amis',
+  inviteShort: 'Inviter',
+  roomRules: 'Règles de la Partie',
+  youAreHost: 'Vous êtes l’Hôte',
+  chooseTeamAndRole: 'Choisissez votre Équipe et Rôle',
+  leaveTeam: 'Quitter l’équipe',
+  spymaster: 'Maître-Espion',
+  operatives: 'Agents',
+  noSpymasterYet: 'Aucun Maître-Espion',
+  noOperativeYet: 'Aucun Agent',
+  joinAsSpymaster: 'Devenir Maître-Espion',
+  joinAsOperative: 'Devenir Agent',
+  waitingChoice: 'En attente',
+  incompleteTeams: 'Équipes incomplètes :',
+  missing: 'manque',
+  shuffle: 'Mélanger',
+  startGame: 'Lancer la Partie',
+  starting: 'Lancement...',
+  waitingHost: 'En attente de l’hôte pour démarrer la partie...',
+  youTag: '(Vous)',
+  yourTurnSpy: 'À vous ! Envoyez un indice à vos Agents',
+  turnOfSpy: (team) => `Tour du Maître-Espion (${team})`,
+  mapActive: 'CARTE ACTIVE',
+  cluePlaceholder: '1 mot (sans espaces)',
+  send: 'Envoyer',
+  qty: 'Nb :',
+  tapToMarkConfirm: 'Touchez pour marquer • 2e touche révèle',
+  guesses: 'Essais :',
+  unlimited: '∞ (illimité)',
+  remaining: (n) => `${n} restant(s)`,
+  bonusSuffix: (n) => ` (indice ${n} + 1 bonus)`,
+  endTurn: 'Fin du tour',
+  revealPrompt: (word) => `Révéler ${word} ?`,
+  markPrompt: (word) => `${word} marqué`,
+  cancel: 'Annuler',
+  confirmReveal: 'Révéler',
+  gameOver: 'Fin de Partie',
+  newRound: 'Nouvelle Partie',
+  spymasterView: 'Vue Maître-Espion (clé secrète protégée)',
+  operativeView: 'Vue Agent (clé secrète cachée)',
+  smallWordsHint: 'Mots petits ? Utilisez la Loupe',
+  compact: 'Compact',
+  zoom: 'Loupe',
+  clueHistoryTitle: 'Historique & Légende',
+  accessibilityLegend: 'Légende d’Accessibilité',
+  cluesInMatch: (n) => `Indices de cette partie (${n})`,
+  noCluesYet: 'Aucun indice envoyé pour le moment.',
+  playersInRoom: (n) => `Joueurs dans le Salon (${n})`,
+  newRoundDesc: 'Tous les joueurs restent dans le même salon. Lancez une nouvelle grille ou retournez au lobby.',
+  shuffleTeamsAuto: 'Mélanger les équipes et tirer de nouveaux Maîtres-Espions',
+  startNewBoardNow: 'Nouvelle Grille Maintenant',
+  backToLobby: 'Retour au Lobby (Équipes)',
+  demoInviteTitle: 'Mode Démo Local Actif',
+  demoInviteDesc1: 'Vous êtes en Mode Démo Local. Les salons créés ici ne fonctionnent que dans ce navigateur.',
+  demoInviteDesc2: 'Pour inviter des amis sur d’autres téléphones, configurez les variables Supabase :',
+  copyLinkAnyway: 'Copier le lien quand même',
+  gotIt: 'Compris',
+  clueSpotlightTitle: 'Nouvel Indice !',
+  tapToContinue: 'Touchez pour continuer',
+  turnChangedTo: (team) => `Tour : ${team} !`,
+  onlineStatus: 'en ligne',
+  reconnectingStatus: 'reconnexion',
+  teamRed: 'Rouge',
+  teamBlue: 'Bleue',
+  teamGreen: 'Verte',
+  neutral: 'Neutre',
+  assassin: 'Assassin',
+  teamPrefix: (label) => `Équipe ${label}`,
+};
+
+export const TRANSLATIONS: Record<UILanguage, Translations> = {
+  pt: PT,
+  en: EN,
+  fr: FR,
+};
+
+export function getTranslations(lang: UILanguage): Translations {
+  return TRANSLATIONS[lang] ?? PT;
+}

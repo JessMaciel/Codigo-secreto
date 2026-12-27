@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, Share2, X } from 'lucide-react';
+import type { Translations } from '../i18n/translations';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
 
 interface InviteButtonProps {
   roomCode: string;
   isOnlineMode: boolean;
+  t: Translations;
   compact?: boolean;
   className?: string;
 }
@@ -12,6 +14,7 @@ interface InviteButtonProps {
 export function InviteButton({
   roomCode,
   isOnlineMode,
+  t,
   compact = false,
   className = '',
 }: InviteButtonProps) {
@@ -19,7 +22,7 @@ export function InviteButton({
   const [demoWarningOpen, setDemoWarningOpen] = useState(false);
 
   const shareUrl = buildShareableRoomUrl(roomCode);
-  const shareText = `Vem jogar Código Secreto comigo! Entre direto pelo link ou use o código ${roomCode}:`;
+  const shareText = `${roomCode} — ${shareUrl}`;
 
   const handleInvite = async () => {
     if (!isOnlineMode) {
@@ -30,13 +33,12 @@ export function InviteButton({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Código Secreto — Sala ${roomCode}`,
-          text: shareText,
+          title: `${t.appTitle} — ${roomCode}`,
+          text: `${t.inviteFriends} (${roomCode})`,
           url: shareUrl,
         });
         return;
       } catch (err) {
-        // Se o usuário cancelou o menu nativo, não faz fallback para evitar toast falso
         if (err instanceof Error && err.name === 'AbortError') {
           return;
         }
@@ -44,7 +46,7 @@ export function InviteButton({
     }
 
     try {
-      await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+      await navigator.clipboard.writeText(shareText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -60,14 +62,14 @@ export function InviteButton({
         className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 font-bold text-amber-300 transition ${
           compact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs sm:text-sm'
         } ${className}`}
-        title="Convidar amigos por link"
+        title={t.inviteFriends}
       >
         {copied ? (
           <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
         ) : (
           <Share2 className="w-3.5 h-3.5 shrink-0" />
         )}
-        <span>{copied ? 'Link Copiado!' : compact ? 'Convidar' : 'Convidar Amigos'}</span>
+        <span>{copied ? t.linkCopied : compact ? t.inviteShort : t.inviteFriends}</span>
       </button>
 
       {demoWarningOpen && (
@@ -82,25 +84,21 @@ export function InviteButton({
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
               <div className="flex items-center gap-2 font-bold text-amber-300 text-sm">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Modo Demo Local Ativo</span>
+                <span>{t.demoInviteTitle}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setDemoWarningOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-white"
-                aria-label="Fechar"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-4 space-y-3 text-xs text-slate-200">
-              <p>
-                Você está no <strong>Modo Demo Local</strong>. Salas criadas aqui só funcionam dentro deste mesmo navegador.
-              </p>
-              <p className="text-slate-300">
-                Para convidar amigos em outros celulares, cadastre as variáveis de ambiente do Supabase na sua hospedagem (Vercel):
-              </p>
+              <p>{t.demoInviteDesc1}</p>
+              <p className="text-slate-300">{t.demoInviteDesc2}</p>
               <ul className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 font-mono text-[11px] text-amber-300 space-y-1">
                 <li>VITE_SUPABASE_URL</li>
                 <li>VITE_SUPABASE_ANON_KEY</li>
@@ -121,14 +119,14 @@ export function InviteButton({
                   }}
                   className="flex-1 rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 font-bold text-slate-200"
                 >
-                  Copiar link mesmo assim
+                  {t.copyLinkAnyway}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDemoWarningOpen(false)}
                   className="rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 font-black text-slate-950"
                 >
-                  Entendi
+                  {t.gotIt}
                 </button>
               </div>
             </div>

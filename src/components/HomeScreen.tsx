@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
 import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
+import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
 import type { RoomSettings } from '../types/game';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { LanguageSelector } from './LanguageSelector';
 
 interface HomeScreenProps {
   initialNickname: string;
@@ -12,10 +14,15 @@ interface HomeScreenProps {
   connectionStatus: RealtimeChannelState;
   reconnecting: boolean;
   busy: boolean;
+  uiLanguage: UILanguage;
+  t: Translations;
+  onChangeUILanguage: (lang: UILanguage) => void;
   onReconnectNow: () => Promise<void>;
   onCreateRoom: (nickname: string, settings: RoomSettings) => Promise<void>;
   onJoinRoom: (nickname: string, roomCode: string) => Promise<void>;
 }
+
+const TEAM_LIMIT_OPTIONS: (number | null)[] = [null, 2, 3, 4];
 
 export function HomeScreen({
   initialNickname,
@@ -24,6 +31,9 @@ export function HomeScreen({
   connectionStatus,
   reconnecting,
   busy,
+  uiLanguage,
+  t,
+  onChangeUILanguage,
   onReconnectNow,
   onCreateRoom,
   onJoinRoom,
@@ -36,6 +46,8 @@ export function HomeScreen({
     symmetric3Teams: false,
     suddenDeath3Teams: false,
     wordLanguage: 'pt',
+    teamPlayerLimit: null,
+    allowMultipleSpymasters: false,
   });
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -51,7 +63,7 @@ export function HomeScreen({
     setLocalError(null);
     const trimmedName = nickname.trim();
     if (trimmedName.length < 2) {
-      setLocalError('Escolha um apelido com pelo menos 2 caracteres.');
+      setLocalError(t.errNickname);
       return;
     }
 
@@ -60,7 +72,7 @@ export function HomeScreen({
     } else {
       const cleanedCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (cleanedCode.length < 4) {
-        setLocalError('Digite o código da sala (ex.: K7M4).');
+        setLocalError(t.errRoomCode);
         return;
       }
       await onJoinRoom(trimmedName, cleanedCode);
@@ -68,30 +80,31 @@ export function HomeScreen({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col justify-between px-4 py-6 max-w-md mx-auto">
-      <div className="space-y-5">
-        {/* Barra de status de conexão no topo */}
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
-            <Eye className="w-3.5 h-3.5" />
-            <span>Código Secreto</span>
-          </span>
+    <div className="min-h-dvh flex flex-col justify-between px-4 py-5 max-w-md mx-auto">
+      <div className="space-y-4">
+        {/* Barra superior com idioma individual e status de conexão */}
+        <div className="flex items-center justify-between gap-2">
+          <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
           <ConnectionStatusBadge
             status={connectionStatus}
             isOnlineMode={isRealtimeOnline}
             reconnecting={reconnecting}
+            t={t}
             onReconnectNow={onReconnectNow}
           />
         </div>
+        <p className="text-[10px] text-slate-400 text-center -mt-2">{t.uiLanguageNote}</p>
 
         {/* Cabeçalho */}
-        <header className="text-center space-y-2">
+        <header className="text-center space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
+            <Eye className="w-3.5 h-3.5" />
+            <span>Multiplayer</span>
+          </div>
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-            CÓDIGO <span className="text-amber-400">SECRETO</span>
+            {t.appTitle}
           </h1>
-          <p className="text-sm text-slate-400">
-            Crie uma sala, compartilhe o link e jogue no celular em 2 ou 3 equipes — sem cadastro.
-          </p>
+          <p className="text-sm text-slate-400">{t.appTagline}</p>
         </header>
 
         {/* Status de conexão */}
@@ -105,16 +118,12 @@ export function HomeScreen({
           {isRealtimeOnline ? (
             <>
               <Radio className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                <strong>Servidor Online (Supabase Realtime)</strong> conectado. Qualquer jogador com o código ou link entra em tempo real.
-              </span>
+              <span>{t.onlineBanner}</span>
             </>
           ) : (
             <>
               <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                <strong>Modo Demo Local:</strong> variáveis do Supabase ainda não configuradas. Você já pode testar abrindo 2 abas neste mesmo navegador!
-              </span>
+              <span>{t.demoBanner}</span>
             </>
           )}
         </div>
@@ -124,10 +133,9 @@ export function HomeScreen({
           onSubmit={(e) => void handleSubmit(e)}
           className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4"
         >
-          {/* Apelido */}
           <div className="space-y-1.5">
             <label htmlFor="nickname" className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-              Seu Apelido
+              {t.yourNickname}
             </label>
             <input
               id="nickname"
@@ -135,13 +143,12 @@ export function HomeScreen({
               maxLength={18}
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
-              placeholder="Ex.: Agente Ana"
+              placeholder={t.nicknamePlaceholder}
               autoComplete="nickname"
               className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3.5 py-3 text-base font-semibold text-white placeholder:text-slate-500"
             />
           </div>
 
-          {/* Alternador Criar / Entrar */}
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-950 p-1 border border-slate-800">
             <button
               type="button"
@@ -156,7 +163,7 @@ export function HomeScreen({
               }`}
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Criar Sala</span>
+              <span>{t.createRoom}</span>
             </button>
             <button
               type="button"
@@ -171,15 +178,16 @@ export function HomeScreen({
               }`}
             >
               <KeyRound className="w-4 h-4" />
-              <span>Entrar</span>
+              <span>{t.join}</span>
             </button>
           </div>
 
           {tab === 'create' ? (
             <div className="space-y-3">
+              {/* Modo 2 ou 3 equipes */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Modo da Partida
+                  {t.gameMode}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -193,11 +201,9 @@ export function HomeScreen({
                   >
                     <div className="flex items-center gap-1.5 font-extrabold text-sm">
                       <Users className="w-4 h-4 text-amber-400" />
-                      <span>2 Equipes</span>
+                      <span>{t.twoTeams}</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Clássico 5×5 (25 palavras) • 9/8 + 7 neutras + 1 assassino
-                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">{t.twoTeamsDesc}</p>
                   </button>
 
                   <button
@@ -211,19 +217,17 @@ export function HomeScreen({
                   >
                     <div className="flex items-center gap-1.5 font-extrabold text-sm">
                       <Users className="w-4 h-4 text-emerald-400" />
-                      <span>3 Equipes</span>
+                      <span>{t.threeTeams}</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      6×6 (36 palavras) • Vermelha, Azul e Verde
-                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">{t.threeTeamsDesc}</p>
                   </button>
                 </div>
               </div>
 
-              {/* Idioma das palavras */}
+              {/* Idioma das cartas */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Idioma das Palavras
+                  {t.deckLanguageLabel}
                 </span>
                 <div className="grid grid-cols-3 gap-1.5">
                   {WORD_LANGUAGE_OPTIONS.map((opt) => {
@@ -247,6 +251,48 @@ export function HomeScreen({
                 </div>
               </div>
 
+              {/* Limite de jogadores por equipe */}
+              <div className="space-y-2 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-200">{t.teamSettings}</span>
+                  <span className="text-[10px] text-slate-400">{t.freeTeamsDesc}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {TEAM_LIMIT_OPTIONS.map((limit) => {
+                    const active = (settings.teamPlayerLimit ?? null) === limit;
+                    return (
+                      <button
+                        key={limit === null ? 'free' : limit}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, teamPlayerLimit: limit }))}
+                        className={`rounded-lg border py-1.5 text-xs font-bold transition ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {limit === null ? t.noLimit : t.playersPerTeam(limit)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="flex items-start gap-2 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.allowMultipleSpymasters)}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, allowMultipleSpymasters: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
+                  />
+                  <span className="text-xs text-slate-200 leading-snug">
+                    <strong>{t.allowMultiSpymasters}</strong>
+                    <span className="block text-[11px] text-slate-400">{t.allowMultiSpymastersDesc}</span>
+                  </span>
+                </label>
+              </div>
+
               {settings.mode === '3teams' && (
                 <div className="space-y-2.5 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
                   <label className="flex items-start gap-2.5 cursor-pointer">
@@ -259,10 +305,8 @@ export function HomeScreen({
                       className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
                     />
                     <span className="text-xs text-slate-200 leading-snug">
-                      <strong>Modo simétrico (9/9/9)</strong>
-                      <span className="block text-slate-400">
-                        9 palavras para cada equipe + 8 neutras + 1 assassino (padrão: 10/9/9 + 7 neutras).
-                      </span>
+                      <strong>{t.symmetricMode}</strong>
+                      <span className="block text-slate-400">{t.symmetricModeDesc}</span>
                     </span>
                   </label>
 
@@ -276,10 +320,8 @@ export function HomeScreen({
                       className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
                     />
                     <span className="text-xs text-slate-200 leading-snug">
-                      <strong>Morte súbita no assassino</strong>
-                      <span className="block text-slate-400">
-                        Se ligado, revelar o assassino encerra a partida na hora (padrão: elimina só a equipe e as outras 2 continuam).
-                      </span>
+                      <strong>{t.suddenDeath}</strong>
+                      <span className="block text-slate-400">{t.suddenDeathDesc}</span>
                     </span>
                   </label>
                 </div>
@@ -288,7 +330,7 @@ export function HomeScreen({
           ) : (
             <div className="space-y-1.5">
               <label htmlFor="roomCode" className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                Código da Sala
+                {t.roomCode}
               </label>
               <input
                 id="roomCode"
@@ -296,7 +338,7 @@ export function HomeScreen({
                 maxLength={6}
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                placeholder="Ex.: K7M4"
+                placeholder={t.roomCodePlaceholder}
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-4 py-3.5 text-center text-2xl font-black tracking-[0.35em] text-amber-300 uppercase placeholder:text-slate-600 placeholder:tracking-normal placeholder:text-base placeholder:font-semibold"
               />
             </div>
@@ -313,14 +355,12 @@ export function HomeScreen({
             disabled={busy}
             className="w-full rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-slate-950 font-black py-3.5 text-base shadow-lg shadow-amber-500/20 transition"
           >
-            {busy ? 'Conectando...' : tab === 'create' ? 'Criar Sala e Convidar' : 'Entrar na Sala'}
+            {busy ? t.connecting : tab === 'create' ? t.createAndInvite : t.enterRoom}
           </button>
         </form>
       </div>
 
-      <footer className="text-center text-[11px] text-slate-500 pt-6">
-        380+ palavras em Português • Acessível para daltônicos • Mobile-first
-      </footer>
+      <footer className="text-center text-[11px] text-slate-500 pt-5">{t.footerNote}</footer>
     </div>
   );
 }

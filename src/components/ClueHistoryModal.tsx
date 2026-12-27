@@ -1,5 +1,6 @@
 import { History, X } from 'lucide-react';
-import { getTeamLabel, ROLE_VISUALS } from '../game/theme';
+import { ROLE_VISUALS } from '../game/theme';
+import type { Translations } from '../i18n/translations';
 import type { CardRole, Clue } from '../types/game';
 import { RoleIcon } from './RoleIcon';
 
@@ -7,15 +8,31 @@ interface ClueHistoryModalProps {
   open: boolean;
   clues: Clue[];
   is3Teams: boolean;
+  t: Translations;
   onClose: () => void;
 }
 
-export function ClueHistoryModal({ open, clues, is3Teams, onClose }: ClueHistoryModalProps) {
+export function ClueHistoryModal({ open, clues, is3Teams, t, onClose }: ClueHistoryModalProps) {
   if (!open) return null;
 
   const legendRoles: CardRole[] = is3Teams
     ? ['red', 'blue', 'green', 'neutral', 'assassin']
     : ['red', 'blue', 'neutral', 'assassin'];
+
+  const roleLabel = (role: CardRole) => {
+    switch (role) {
+      case 'red':
+        return t.teamRed;
+      case 'blue':
+        return t.teamBlue;
+      case 'green':
+        return t.teamGreen;
+      case 'neutral':
+        return t.neutral;
+      case 'assassin':
+        return t.assassin;
+    }
+  };
 
   return (
     <div
@@ -29,23 +46,22 @@ export function ClueHistoryModal({ open, clues, is3Teams, onClose }: ClueHistory
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
           <div className="flex items-center gap-2 font-bold text-slate-100">
             <History className="w-4 h-4 text-amber-400" />
-            <span>Histórico de Dicas &amp; Legenda</span>
+            <span>{t.clueHistoryTitle}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-            aria-label="Fechar"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="overflow-y-auto p-4 space-y-4">
-          {/* Legenda acessível (cores + ícones) */}
           <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Legenda de Acessibilidade
+              {t.accessibilityLegend}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {legendRoles.map((role) => {
@@ -56,21 +72,20 @@ export function ClueHistoryModal({ open, clues, is3Teams, onClose }: ClueHistory
                     className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold border ${v.badgeBg} ${v.badgeText} ${v.badgeBorder}`}
                   >
                     <RoleIcon role={role} className="w-3 h-3" />
-                    <span>{v.label}</span>
+                    <span>{roleLabel(role)}</span>
                   </span>
                 );
               })}
             </div>
           </div>
 
-          {/* Lista de dicas */}
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Dicas desta partida ({clues.length})
+              {t.cluesInMatch(clues.length)}
             </p>
             {clues.length === 0 ? (
               <p className="text-sm text-slate-400 text-center py-6 bg-slate-950/40 rounded-xl border border-slate-800/60">
-                Nenhuma dica enviada ainda nesta partida.
+                {t.noCluesYet}
               </p>
             ) : (
               <ul className="space-y-2">
@@ -84,7 +99,7 @@ export function ClueHistoryModal({ open, clues, is3Teams, onClose }: ClueHistory
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 text-xs text-slate-300">
                           <RoleIcon role={clue.team} className="w-3.5 h-3.5 shrink-0" />
-                          <span className="font-semibold">{getTeamLabel(clue.team)}</span>
+                          <span className="font-semibold">{t.teamPrefix(roleLabel(clue.team))}</span>
                           <span className="text-slate-400">• {clue.givenBy}</span>
                         </div>
                         <p className="text-base font-extrabold tracking-wide text-white truncate mt-0.5">
