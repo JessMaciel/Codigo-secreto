@@ -20,6 +20,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { resolveCardWord } from '../data/wordBanks';
 import { getActiveTeam, getGridDimension, validateClueWord } from '../game/engine';
 import { ROLE_VISUALS } from '../game/theme';
 import type { Translations, UILanguage } from '../i18n/translations';
@@ -142,6 +143,9 @@ export function GameBoardScreen({
       teamId === 'red' ? t.teamRed : teamId === 'blue' ? t.teamBlue : t.teamGreen;
     return t.teamPrefix(label);
   };
+
+  const getTeamShort = (teamId: TeamId) =>
+    teamId === 'red' ? t.teamRedShort : teamId === 'blue' ? t.teamBlueShort : t.teamGreenShort;
 
   // Detecta mudança de turno -> banner animado
   useEffect(() => {
@@ -400,7 +404,7 @@ export function GameBoardScreen({
             )}
             <span className="truncate">
               {me.team && me.role
-                ? `${ROLE_VISUALS[me.team].shortLabel} • ${isSpymaster ? t.spymaster : t.operatives}`
+                ? `${getTeamShort(me.team)} • ${isSpymaster ? t.spymaster : t.operatives}`
                 : t.chooseTeamAndRole}
             </span>
           </button>
@@ -668,7 +672,7 @@ export function GameBoardScreen({
       {isMyOperativeTurn && myMarkedCard !== null && (
         <div className="mx-1 flex items-center justify-between gap-2 rounded-xl bg-amber-500/20 border border-amber-400 px-3 py-2">
           <span className="text-xs sm:text-sm font-bold text-amber-100 truncate">
-            {t.revealPrompt(room.words[myMarkedCard])}
+            {t.revealPrompt(resolveCardWord(room.words[myMarkedCard], uiLanguage))}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -708,7 +712,7 @@ export function GameBoardScreen({
           {room.words.map((word, idx) => (
             <BoardCard
               key={`${room.roundNumber}-${idx}`}
-              word={word}
+              word={resolveCardWord(word, uiLanguage)}
               index={idx}
               gridDim={gridDim}
               isZoomed={isZoomed}

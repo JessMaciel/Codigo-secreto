@@ -1,7 +1,6 @@
+import type { UILanguage } from '../i18n/translations';
 import type { WordLanguage } from '../types/game';
-import { WORDS_PT_BR } from './words';
-import { WORDS_EN } from './wordsEn';
-import { WORDS_FR } from './wordsFr';
+import { MULTILINGUAL_WORDS, type MultilingualWord } from './multilingualWords';
 
 export interface WordLanguageOption {
   id: WordLanguage;
@@ -16,16 +15,26 @@ export const WORD_LANGUAGE_OPTIONS: readonly WordLanguageOption[] = [
   { id: 'fr', label: 'Français', shortLabel: 'FR', flag: '🇫🇷' },
 ];
 
+const WORD_LOOKUP = new Map<string, MultilingualWord>();
+for (const entry of MULTILINGUAL_WORDS) {
+  WORD_LOOKUP.set(entry.id, entry);
+  WORD_LOOKUP.set(entry.pt, entry);
+  WORD_LOOKUP.set(entry.en, entry);
+  WORD_LOOKUP.set(entry.fr, entry);
+}
+
+export function getMultilingualWordIds(): string[] {
+  return MULTILINGUAL_WORDS.map((w) => w.id);
+}
+
+export function resolveCardWord(wordOrId: string, language: UILanguage): string {
+  const entry = WORD_LOOKUP.get(wordOrId);
+  if (!entry) return wordOrId;
+  return entry[language];
+}
+
 export function getWordsForLanguage(language: WordLanguage = 'pt'): readonly string[] {
-  switch (language) {
-    case 'en':
-      return WORDS_EN;
-    case 'fr':
-      return WORDS_FR;
-    case 'pt':
-    default:
-      return WORDS_PT_BR;
-  }
+  return MULTILINGUAL_WORDS.map((w) => w[language]);
 }
 
 export function getLanguageLabel(language: WordLanguage = 'pt'): string {

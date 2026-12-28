@@ -1,4 +1,4 @@
-import { getWordsForLanguage } from '../data/wordBanks';
+import { getMultilingualWordIds } from '../data/wordBanks';
 import type {
   CardRole,
   Clue,
@@ -66,7 +66,7 @@ export function generateRound(settings: RoomSettings): GeneratedRound {
   const turnOrder = shuffleArray(teams);
   const boardSize = getBoardSize(settings.mode);
 
-  const pool = getWordsForLanguage(settings.wordLanguage ?? 'pt');
+  const pool = getMultilingualWordIds();
   const uniquePool = Array.from(new Set(pool));
   if (uniquePool.length < boardSize) {
     throw new Error(`Banco de palavras insuficiente: precisa de ${boardSize}, possui ${uniquePool.length}.`);

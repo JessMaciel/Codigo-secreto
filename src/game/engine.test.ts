@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getWordsForLanguage } from '../data/wordBanks';
-import { WORDS_PT_BR } from '../data/words';
-import { WORDS_EN } from '../data/wordsEn';
-import { WORDS_FR } from '../data/wordsFr';
+import { MULTILINGUAL_WORDS } from '../data/multilingualWords';
+import { resolveCardWord } from '../data/wordBanks';
 import {
   applyEndTurn,
   applyRevealCard,
@@ -38,40 +36,50 @@ function makePlayers(teams: TeamId[]): Player[] {
   return players;
 }
 
-describe('Bancos de palavras (PT-BR, EN, FR)', () => {
-  it.each([
-    ['PT-BR', WORDS_PT_BR],
-    ['EN', WORDS_EN],
-    ['FR', WORDS_FR],
-  ])('%s possui pelo menos 300 palavras únicas sem repetições', (_label, pool) => {
-    expect(pool.length).toBeGreaterThanOrEqual(300);
-    const normalized = pool.map((w) => w.trim().toUpperCase());
-    const unique = new Set(normalized);
-    expect(unique.size).toBe(pool.length);
-    for (const word of normalized) {
-      expect(word.length).toBeGreaterThan(0);
-      expect(word).not.toMatch(/\s/);
+describe('Banco unificado multilíngue (PT-BR, EN, FR)', () => {
+  it('possui pelo menos 300 palavras com IDs e traduções únicas sem espaços', () => {
+    expect(MULTILINGUAL_WORDS.length).toBeGreaterThanOrEqual(300);
+
+    const ids = new Set<string>();
+    const pts = new Set<string>();
+    const ens = new Set<string>();
+    const frs = new Set<string>();
+
+    for (const entry of MULTILINGUAL_WORDS) {
+      expect(entry.id).not.toMatch(/\s/);
+      expect(entry.pt).not.toMatch(/\s/);
+      expect(entry.en).not.toMatch(/\s/);
+      expect(entry.fr).not.toMatch(/\s/);
+
+      ids.add(entry.id);
+      pts.add(entry.pt);
+      ens.add(entry.en);
+      frs.add(entry.fr);
     }
+
+    expect(ids.size).toBe(MULTILINGUAL_WORDS.length);
+    expect(pts.size).toBe(MULTILINGUAL_WORDS.length);
+    expect(ens.size).toBe(MULTILINGUAL_WORDS.length);
+    expect(frs.size).toBe(MULTILINGUAL_WORDS.length);
   });
 
-  it('sorteia palavras no idioma escolhido nas configurações', () => {
-    const enRound = generateRound({
+  it('traduz a mesma carta por ID para PT, EN e FR mantendo sincronia', () => {
+    const round = generateRound({
       mode: '2teams',
       symmetric3Teams: false,
       suddenDeath3Teams: false,
-      wordLanguage: 'en',
     });
-    const enSet = new Set(getWordsForLanguage('en'));
-    expect(enRound.words.every((w) => enSet.has(w))).toBe(true);
 
-    const frRound = generateRound({
-      mode: '2teams',
-      symmetric3Teams: false,
-      suddenDeath3Teams: false,
-      wordLanguage: 'fr',
-    });
-    const frSet = new Set(getWordsForLanguage('fr'));
-    expect(frRound.words.every((w) => frSet.has(w))).toBe(true);
+    const firstId = round.words[0];
+    const pt = resolveCardWord(firstId, 'pt');
+    const en = resolveCardWord(firstId, 'en');
+    const fr = resolveCardWord(firstId, 'fr');
+
+    expect(pt.length).toBeGreaterThan(0);
+    expect(en.length).toBeGreaterThan(0);
+    expect(fr.length).toBeGreaterThan(0);
+    expect(resolveCardWord('BANCO', 'en')).toBe('BANK');
+    expect(resolveCardWord('BANCO', 'fr')).toBe('BANQUE');
   });
 });
 

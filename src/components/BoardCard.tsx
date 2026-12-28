@@ -22,26 +22,28 @@ interface BoardCardProps {
   onSelect: (index: number) => void;
 }
 
-function getWordFontClass(word: string, gridDim: 5 | 6, isZoomed: boolean): string {
-  const len = word.length;
+function getCardFontSize(length: number, gridDim: 5 | 6, isZoomed: boolean): string {
   if (isZoomed) {
-    if (len >= 12) return 'text-xs sm:text-sm';
-    if (len >= 9) return 'text-sm sm:text-base';
-    return 'text-base sm:text-lg';
+    if (length >= 12) return 'clamp(10px, 2.8vw, 13px)';
+    if (length >= 9) return 'clamp(11px, 3.2vw, 15px)';
+    return 'clamp(13px, 3.8vw, 17px)';
   }
 
   if (gridDim === 6) {
-    if (len >= 11) return 'text-[8px] sm:text-xs leading-[1.05]';
-    if (len >= 9) return 'text-[9px] sm:text-xs leading-[1.08]';
-    if (len >= 7) return 'text-[9.5px] sm:text-xs leading-[1.1]';
-    return 'text-[10.5px] sm:text-sm leading-tight';
+    // 6x6 no modo retrato (~54px-64px de largura no celular)
+    if (length >= 12) return 'clamp(6.8px, 1.85vw, 10px)';
+    if (length >= 10) return 'clamp(7.4px, 2.0vw, 11px)';
+    if (length >= 8) return 'clamp(8.2px, 2.25vw, 12px)';
+    if (length >= 6) return 'clamp(9.2px, 2.5vw, 13px)';
+    return 'clamp(10.5px, 2.8vw, 14px)';
   }
 
-  if (len >= 11) return 'text-[8.5px] sm:text-xs leading-[1.08]';
-  if (len >= 9) return 'text-[9.5px] sm:text-sm leading-tight';
-  if (len >= 8) return 'text-[10px] sm:text-sm leading-tight';
-  if (len >= 7) return 'text-[10.5px] sm:text-sm leading-tight';
-  return 'text-xs sm:text-base leading-tight';
+  // 5x5 no modo retrato (~66px-78px de largura no celular)
+  if (length >= 12) return 'clamp(7.6px, 2.15vw, 11.5px)';
+  if (length >= 10) return 'clamp(8.4px, 2.4vw, 12.5px)';
+  if (length >= 8) return 'clamp(9.4px, 2.65vw, 13.5px)';
+  if (length >= 6) return 'clamp(10.4px, 2.95vw, 14.5px)';
+  return 'clamp(11.5px, 3.25vw, 16px)';
 }
 
 export function BoardCard({
@@ -62,13 +64,13 @@ export function BoardCard({
   const isRevealed = Boolean(revealed);
   const displayRole: CardRole | null = revealed?.role ?? (isSpymaster || isFinished ? secretRole : null);
   const visual = displayRole ? ROLE_VISUALS[displayRole] : null;
-  const fontClass = getWordFontClass(word, gridDim, isZoomed);
+  const cardFontSize = getCardFontSize(word.length, gridDim, isZoomed);
 
   const heightClass = isZoomed
-    ? 'min-h-[84px] sm:min-h-[96px] p-2'
+    ? 'min-h-[84px] sm:min-h-[96px] p-1.5'
     : gridDim === 6
-      ? 'min-h-[54px] sm:min-h-[76px] px-0.5 py-1 sm:p-2'
-      : 'min-h-[64px] sm:min-h-[86px] px-1 py-1.5 sm:p-2';
+      ? 'min-h-[54px] sm:min-h-[76px] px-0.5 py-1 sm:p-1.5'
+      : 'min-h-[64px] sm:min-h-[86px] px-0.5 py-1.5 sm:p-1.5';
 
   let containerStyle = 'bg-slate-100 border-slate-300 text-slate-900 shadow-sm';
   let textExtra = '';
@@ -136,9 +138,10 @@ export function BoardCard({
         </span>
       )}
 
-      {/* Palavra */}
+      {/* Palavra (sempre em 1 linha sem quebrar no meio) */}
       <span
-        className={`w-full text-center font-extrabold tracking-tight uppercase break-words hyphens-none px-0.5 ${fontClass} ${textExtra}`}
+        style={{ fontSize: cardFontSize }}
+        className={`w-full text-center font-extrabold tracking-tight uppercase whitespace-nowrap leading-none ${textExtra}`}
       >
         {word}
       </span>

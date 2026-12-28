@@ -156,6 +156,9 @@ export interface Translations {
   teamRed: string;
   teamBlue: string;
   teamGreen: string;
+  teamRedShort: string;
+  teamBlueShort: string;
+  teamGreenShort: string;
   neutral: string;
   assassin: string;
   teamPrefix: (label: string) => string;
@@ -165,7 +168,7 @@ const PT: Translations = {
   appTitle: 'CÓDIGO SECRETO',
   appTagline: 'Crie uma sala, compartilhe o link e jogue no celular em 2 ou 3 equipes — sem cadastro.',
   uiLanguageTitle: 'Idioma da sua tela',
-  uiLanguageNote: 'Muda apenas para você. O idioma das cartas é escolhido pelo anfitrião.',
+  uiLanguageNote: 'Traduz a interface e as palavras das cartas apenas para você.',
   deckLanguageLabel: 'Idioma das Cartas (Baralho)',
   connected: 'Conectado',
   reconnecting: 'Reconectando...',
@@ -278,6 +281,9 @@ const PT: Translations = {
   teamRed: 'Vermelha',
   teamBlue: 'Azul',
   teamGreen: 'Verde',
+  teamRedShort: 'VERM',
+  teamBlueShort: 'AZUL',
+  teamGreenShort: 'VERD',
   neutral: 'Neutra',
   assassin: 'Assassino',
   teamPrefix: (label) => `Equipe ${label}`,
@@ -286,8 +292,8 @@ const PT: Translations = {
 const EN: Translations = {
   appTitle: 'CODENAMES',
   appTagline: 'Create a room, share the link, and play on mobile in 2 or 3 teams — no sign-up required.',
-  uiLanguageTitle: 'Your screen language',
-  uiLanguageNote: 'Changes only for you. The card deck language is chosen by the host.',
+  uiLanguageTitle: 'Your language',
+  uiLanguageNote: 'Translates the interface and card words only for you.',
   deckLanguageLabel: 'Card Deck Language',
   connected: 'Connected',
   reconnecting: 'Reconnecting...',
@@ -400,6 +406,9 @@ const EN: Translations = {
   teamRed: 'Red',
   teamBlue: 'Blue',
   teamGreen: 'Green',
+  teamRedShort: 'RED',
+  teamBlueShort: 'BLUE',
+  teamGreenShort: 'GRN',
   neutral: 'Neutral',
   assassin: 'Assassin',
   teamPrefix: (label) => `${label} Team`,
@@ -408,8 +417,8 @@ const EN: Translations = {
 const FR: Translations = {
   appTitle: 'CODE SECRET',
   appTagline: 'Créez un salon, partagez le lien et jouez sur mobile en 2 ou 3 équipes — sans inscription.',
-  uiLanguageTitle: 'Langue de votre écran',
-  uiLanguageNote: 'Modifie uniquement votre interface. La langue des cartes est choisie par l’hôte.',
+  uiLanguageTitle: 'Votre langue',
+  uiLanguageNote: 'Traduit l’interface et les mots des cartes uniquement pour vous.',
   deckLanguageLabel: 'Langue des Cartes (Paquet)',
   connected: 'Connecté',
   reconnecting: 'Reconnexion...',
@@ -522,6 +531,9 @@ const FR: Translations = {
   teamRed: 'Rouge',
   teamBlue: 'Bleue',
   teamGreen: 'Verte',
+  teamRedShort: 'ROUGE',
+  teamBlueShort: 'BLEU',
+  teamGreenShort: 'VERT',
   neutral: 'Neutre',
   assassin: 'Assassin',
   teamPrefix: (label) => `Équipe ${label}`,
