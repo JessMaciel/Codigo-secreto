@@ -5,9 +5,12 @@ import {
   applyEndTurn,
   applyRevealCard,
   applySubmitClue,
+  applySubmitHiddenBet,
+  calculateMatchScores,
   createInitialRoomState,
   generateRound,
   getActiveTeam,
+  mergeScoreboards,
   startNewRoundState,
   validateClueWord,
 } from './engine';
@@ -237,5 +240,106 @@ describe('Fluxo de turno, dicas e assassino', () => {
     expect(afterAssassin.status).toBe('finished');
     expect(afterAssassin.outcome?.reason).toBe('assassin_sudden_death');
     expect(afterAssassin.fullKeyMap).toEqual(keyMap);
+  });
+});
+
+describe('Apostas escondidas e calculateMatchScores', () => {
+  it('calcula corretamente acerto normal, aposta certa, aposta errada (ponto ao espião), assassino e bônus de vitória', () => {
+    const settings: RoomSettings = {
+      mode: '2teams',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+    };
+    const players = makePlayers(['red', 'blue']);
+    const lobby = {
+      ...createInitialRoomState('SC01', players[0], settings),
+      players,
+    };
+
+    const { publicState, keyMap } = startNewRoundState(lobby, settings);
+    const active = getActiveTeam(publicState);
+    const waiting: TeamId = active === 'red' ? 'blue' : 'red';
+
+    // Espião da equipe ativa envia dica com número 2
+    const afterClue = applySubmitClue(publicState, `spy-${active}`, 'natureza', 2);
+
+    // Encontra 1 carta certa da equipe ativa, 1 neutra (para aposta errada) e o assassino
+    const ownCardIdx = keyMap.findIndex((r) => r === active);
+    const neutralCardIdx = keyMap.findIndex((r) => r === 'neutral');
+    const assassinIdx = keyMap.findIndex((r) => r === 'assassin');
+
+    // Espião em espera NÃO pode apostar
+    expect(() => applySubmitHiddenBet(afterClue, `spy-${waiting}`, [ownCardIdx])).toThrow();
+    // Operativo da equipe ativa NÃO pode apostar
+    expect(() => applySubmitHiddenBet(afterClue, `op-${active}`, [ownCardIdx])).toThrow();
+
+    // Operativo da equipe em espera aposta em 2 cartas: 1 certa (ownCardIdx) e 1 errada (neutralCardIdx)
+    const afterBet = applySubmitHiddenBet(afterClue, `op-${waiting}`, [ownCardIdx, neutralCardIdx]);
+    expect(afterBet.hiddenBets).toHaveLength(1);
+
+    // Não pode apostar novamente na mesma dica
+    expect(() => applySubmitHiddenBet(afterBet, `op-${waiting}`, [ownCardIdx])).toThrow();
+
+    // Equipe ativa acerta a própria carta -> +1 op ativo, +1 espião ativo
+    const afterOwnHit = applyRevealCard(afterBet, keyMap, `op-${active}`, ownCardIdx);
+    // Equipe ativa acerta o assassino -> -2 op ativo, -1 espião ativo, e equipe em espera vence (+3 bônus)
+    const finished = applyRevealCard(afterOwnHit, keyMap, `op-${active}`, assassinIdx);
+
+    expect(finished.status).toBe('finished');
+    expect(finished.outcome?.winners).toEqual([waiting]);
+
+    const scores = calculateMatchScores(finished);
+
+    // Operativo da equipe ativa: +1 (acerto) -2 (assassino) = -1
+    expect(scores[`op-${active}`].operativePoints).toBe(-1);
+    expect(scores[`op-${active}`].victoryBonus).toBe(0);
+    expect(scores[`op-${active}`].totalPoints).toBe(-1);
+
+    // Espião da equipe ativa: +1 (acerto na dica) +1 (despiste na aposta errada do adversário) -1 (assassino) = +1
+    expect(scores[`spy-${active}`].spymasterPoints).toBe(1);
+    expect(scores[`spy-${active}`].breakdown.spyClueHits).toBe(1);
+    expect(scores[`spy-${active}`].breakdown.spyDecoyPoints).toBe(1);
+    expect(scores[`spy-${active}`].breakdown.assassinSpy).toBe(1);
+    expect(scores[`spy-${active}`].totalPoints).toBe(1);
+
+    // Operativo da equipe em espera (vencedora): +1 (aposta certa) +3 (vitória) = +4
+    expect(scores[`op-${waiting}`].operativePoints).toBe(1);
+    expect(scores[`op-${waiting}`].breakdown.hiddenBetHits).toBe(1);
+    expect(scores[`op-${waiting}`].victoryBonus).toBe(3);
+    expect(scores[`op-${waiting}`].totalPoints).toBe(4);
+
+    // Espião da equipe em espera (vencedora): 0 + 3 (vitória) = +3
+    expect(scores[`spy-${waiting}`].victoryBonus).toBe(3);
+    expect(scores[`spy-${waiting}`].totalPoints).toBe(3);
+
+    // Acumulado de sala (mergeScoreboards) soma rodadas corretamente
+    const merged = mergeScoreboards(scores, scores);
+    expect(merged[`op-${waiting}`].totalPoints).toBe(8);
+    expect(merged[`spy-${active}`].spymasterPoints).toBe(2);
+  });
+
+  it('trava novas apostas escondidas assim que a equipe ativa revela a primeira carta do turno', () => {
+    const settings: RoomSettings = {
+      mode: '2teams',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+    };
+    const players = makePlayers(['red', 'blue']);
+    const lobby = {
+      ...createInitialRoomState('SC02', players[0], settings),
+      players,
+    };
+
+    const { publicState, keyMap } = startNewRoundState(lobby, settings);
+    const active = getActiveTeam(publicState);
+    const waiting: TeamId = active === 'red' ? 'blue' : 'red';
+
+    const afterClue = applySubmitClue(publicState, `spy-${active}`, 'tempo', 2);
+    const ownCardIdx = keyMap.findIndex((r) => r === active);
+    const otherUnrevealedIdx = keyMap.findIndex((_r, i) => i !== ownCardIdx);
+
+    const afterReveal = applyRevealCard(afterClue, keyMap, `op-${active}`, ownCardIdx);
+    expect(afterReveal.turnCardsRevealedCount).toBe(1);
+    expect(() => applySubmitHiddenBet(afterReveal, `op-${waiting}`, [otherUnrevealedIdx])).toThrow();
   });
 });

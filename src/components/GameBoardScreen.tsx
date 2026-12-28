@@ -6,11 +6,13 @@ import {
   Eye,
   Flag,
   History,
+  Lock,
   LogOut,
   RefreshCw,
   Send,
   Skull,
   Sparkles,
+  Target,
   Trophy,
   UserCheck,
   Users,
@@ -21,7 +23,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { resolveCardWord } from '../data/wordBanks';
-import { getActiveTeam, getGridDimension, validateClueWord } from '../game/engine';
+import {
+  getActiveTeam,
+  getGridDimension,
+  getMaxHiddenBetsForClue,
+  validateClueWord,
+} from '../game/engine';
 import { ROLE_VISUALS } from '../game/theme';
 import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
@@ -38,11 +45,12 @@ import type {
 } from '../types/game';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
 import { isSoundMuted, setSoundMuted, soundEffects } from '../utils/soundEffects';
-import { BoardCard } from './BoardCard';
+import { BoardCard, type HiddenBetMarker } from './BoardCard';
 import { ClueHistoryModal } from './ClueHistoryModal';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { InviteButton } from './InviteButton';
 import { LanguageSelector } from './LanguageSelector';
+import { MatchRanking } from './MatchRanking';
 import { NewRoundModal } from './NewRoundModal';
 import { RoleIcon } from './RoleIcon';
 
@@ -64,6 +72,8 @@ interface GameBoardScreenProps {
   onSubmitClue: (word: string, count: ClueCount) => Promise<void>;
   onRevealCard: (cardIndex: number) => Promise<void>;
   onEndTurn: () => Promise<void>;
+  onSubmitHiddenBet: (cardIndices: number[]) => Promise<void>;
+  onResetScoreboard: () => Promise<void>;
   onStartNewRound: (settings: RoomSettings, shuffleTeams: boolean) => Promise<void>;
   onReturnToLobby: () => Promise<void>;
   onSelectRole: (team: TeamId | null, role: PlayerRole | null) => Promise<void>;
@@ -91,6 +101,8 @@ export function GameBoardScreen({
   onSubmitClue,
   onRevealCard,
   onEndTurn,
+  onSubmitHiddenBet,
+  onResetScoreboard,
   onStartNewRound,
   onReturnToLobby,
   onSelectRole,
@@ -113,6 +125,8 @@ export function GameBoardScreen({
   const [clueSpotlight, setClueSpotlight] = useState<Clue | null>(null);
   const [cardAnims, setCardAnims] = useState<Record<number, 'flip' | 'shake'>>({});
   const [showConfetti, setShowConfetti] = useState(false);
+  // Rascunho de aposta escondida fora da vez (somente Operativos em espera)
+  const [draftHiddenBet, setDraftHiddenBet] = useState<number[]>([]);
 
   const prevTurnKeyRef = useRef<string>(`${room.roundNumber}-${room.currentTurnIndex}`);
   const prevClueIdRef = useRef<string | null>(room.currentClue?.id ?? null);
@@ -137,6 +151,32 @@ export function GameBoardScreen({
     room.phase === 'operative' &&
     me.role === 'operative' &&
     me.team === activeTeam;
+
+  const isWaitingOperative =
+    !isFinished &&
+    room.phase === 'operative' &&
+    room.currentClue !== null &&
+    me.role === 'operative' &&
+    me.team !== null &&
+    me.team !== activeTeam;
+
+  const myConfirmedBet = useMemo(() => {
+    if (!room.currentClue) return null;
+    return (
+      (room.hiddenBets ?? []).find(
+        (b) => b.clueId === room.currentClue!.id && b.playerId === me.id,
+      ) ?? null
+    );
+  }, [room.hiddenBets, room.currentClue, me.id]);
+
+  const turnAlreadyRevealed = (room.turnCardsRevealedCount ?? 0) > 0;
+  const canPlaceHiddenBet = isWaitingOperative && !myConfirmedBet && !turnAlreadyRevealed;
+  const maxHiddenBets = room.currentClue ? getMaxHiddenBetsForClue(room.currentClue.count) : 1;
+
+  // Limpa rascunho de aposta escondida quando muda a dica ou quando a equipe ativa revela carta
+  useEffect(() => {
+    setDraftHiddenBet([]);
+  }, [room.currentClue?.id, room.phase, room.roundNumber, turnAlreadyRevealed]);
 
   const getTeamName = (teamId: TeamId) => {
     const label =
@@ -253,6 +293,43 @@ export function GameBoardScreen({
     return map;
   }, [presenceMap]);
 
+  // Agrupa marcadores de aposta escondida VISÍVEIS APENAS para operativos da mesma equipe em espera
+  const hiddenBetMarkersByCard = useMemo(() => {
+    const map: Record<number, HiddenBetMarker[]> = {};
+    if (!isWaitingOperative || !room.currentClue || !me.team) return map;
+
+    const currentClueId = room.currentClue.id;
+    const teamBets = (room.hiddenBets ?? []).filter(
+      (b) => b.clueId === currentClueId && b.playerTeam === me.team,
+    );
+
+    for (const bet of teamBets) {
+      for (const idx of bet.cardIndices) {
+        if (!map[idx]) map[idx] = [];
+        map[idx].push({
+          playerId: bet.playerId,
+          playerName: bet.playerName,
+          locked: true,
+        });
+      }
+    }
+
+    if (!myConfirmedBet) {
+      for (const idx of draftHiddenBet) {
+        if (!map[idx]) map[idx] = [];
+        if (!map[idx].some((m) => m.playerId === me.id)) {
+          map[idx].push({
+            playerId: me.id,
+            playerName: me.name,
+            locked: false,
+          });
+        }
+      }
+    }
+
+    return map;
+  }, [isWaitingOperative, room.currentClue, room.hiddenBets, me.team, me.id, me.name, myConfirmedBet, draftHiddenBet]);
+
   const effectiveKeyMap: CardRole[] | null = isFinished
     ? room.fullKeyMap
     : isSpymaster
@@ -272,15 +349,37 @@ export function GameBoardScreen({
   };
 
   const handleCardTap = async (index: number) => {
-    if (!isMyOperativeTurn || busy) return;
-    if (myMarkedCard === index) {
-      // 2º toque na mesma carta revela
-      onMarkCard(null);
-      await onRevealCard(index);
-    } else {
-      soundEffects.mark();
-      onMarkCard(index);
+    if (busy) return;
+    if (isMyOperativeTurn) {
+      if (myMarkedCard === index) {
+        onMarkCard(null);
+        await onRevealCard(index);
+      } else {
+        soundEffects.mark();
+        onMarkCard(index);
+      }
+      return;
     }
+
+    if (canPlaceHiddenBet) {
+      soundEffects.mark();
+      setDraftHiddenBet((prev) => {
+        if (prev.includes(index)) {
+          return prev.filter((i) => i !== index);
+        }
+        if (prev.length >= maxHiddenBets) {
+          return [...prev.slice(1), index];
+        }
+        return [...prev, index];
+      });
+    }
+  };
+
+  const handleConfirmHiddenBet = async () => {
+    if (!canPlaceHiddenBet || draftHiddenBet.length === 0 || busy) return;
+    const indices = [...draftHiddenBet];
+    await onSubmitHiddenBet(indices);
+    setDraftHiddenBet([]);
   };
 
   const handleConfirmMarked = async () => {
@@ -538,23 +637,34 @@ export function GameBoardScreen({
 
       {/* Banner de Turno ou Fim de Jogo */}
       {isFinished && room.outcome ? (
-        <div className="mx-1 rounded-2xl bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-amber-500/20 border border-amber-400/60 p-3 text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-amber-300 font-black text-sm uppercase tracking-wider">
-            <Trophy className="w-4 h-4" />
-            <span>{t.gameOver}</span>
+        <>
+          <div className="mx-1 rounded-2xl bg-gradient-to-r from-amber-500/20 via-amber-400/15 to-amber-500/20 border border-amber-400/60 p-3 text-center space-y-2">
+            <div className="inline-flex items-center gap-1.5 text-amber-300 font-black text-sm uppercase tracking-wider">
+              <Trophy className="w-4 h-4" />
+              <span>{t.gameOver}</span>
+            </div>
+            <p className="text-sm sm:text-base font-bold text-white">{room.outcome.summary}</p>
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setNewRoundOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 text-xs sm:text-sm transition"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>{t.newRound}</span>
+              </button>
+            )}
           </div>
-          <p className="text-sm sm:text-base font-bold text-white">{room.outcome.summary}</p>
-          {isHost && (
-            <button
-              type="button"
-              onClick={() => setNewRoundOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 text-xs sm:text-sm transition"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>{t.newRound}</span>
-            </button>
-          )}
-        </div>
+
+          <MatchRanking
+            room={room}
+            currentPlayerId={me.id}
+            isHost={isHost}
+            busy={busy}
+            t={t}
+            onResetScoreboard={onResetScoreboard}
+          />
+        </>
       ) : (
         <div className={`mx-1 rounded-xl border px-3 py-2 transition-colors duration-300 ${activeVisual.bannerBg} ${activeVisual.bannerBorder}`}>
           {room.phase === 'spymaster' ? (
@@ -694,6 +804,54 @@ export function GameBoardScreen({
         </div>
       )}
 
+      {/* Barra de Aposta Escondida fora da vez (apenas Operativos em espera) */}
+      {isWaitingOperative && (
+        <div className="mx-1 rounded-xl bg-violet-950/60 border border-dashed border-violet-400/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          {myConfirmedBet ? (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-violet-200">
+              <Lock className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+              <span>{t.hiddenBetLocked(myConfirmedBet.cardIndices.length)}</span>
+            </div>
+          ) : turnAlreadyRevealed ? (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-300/80">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.hiddenBetClosedTurnStarted}</span>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 text-xs text-violet-100 min-w-0">
+                <Target className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                <span className="font-semibold">
+                  {draftHiddenBet.length > 0
+                    ? t.hiddenBetSelected(draftHiddenBet.length, maxHiddenBets)
+                    : t.hiddenBetBanner(maxHiddenBets)}
+                </span>
+              </div>
+              {draftHiddenBet.length > 0 && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDraftHiddenBet([])}
+                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-300"
+                  >
+                    {t.hiddenBetClear}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleConfirmHiddenBet()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-violet-500 hover:bg-violet-400 disabled:opacity-50 px-3 py-1 text-xs font-black text-white"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>{t.confirmHiddenBet}</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* TABULEIRO com borda colorida do turno */}
       <main
         className={`flex-1 flex flex-col justify-center rounded-2xl border-2 p-1 sm:p-2 transition-colors duration-300 ${
@@ -721,8 +879,11 @@ export function GameBoardScreen({
               secretRole={effectiveKeyMap ? effectiveKeyMap[idx] ?? null : null}
               revealed={room.revealed[String(idx)]}
               markedBy={marksByCard[idx] ?? []}
+              hiddenBetMarkers={hiddenBetMarkersByCard[idx] ?? []}
+              isDraftHiddenBet={draftHiddenBet.includes(idx)}
               justRevealedAnim={cardAnims[idx] ?? null}
               canGuess={isMyOperativeTurn && !busy}
+              canHiddenBet={canPlaceHiddenBet && !busy}
               isMyMark={myMarkedCard === idx}
               onSelect={(cardIdx) => void handleCardTap(cardIdx)}
             />

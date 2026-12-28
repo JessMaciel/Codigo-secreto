@@ -1,7 +1,13 @@
-import { Check } from 'lucide-react';
+import { Check, Lock, Target } from 'lucide-react';
 import { ROLE_VISUALS } from '../game/theme';
 import type { CardRole, PlayerPresence, RevealedCard } from '../types/game';
 import { RoleIcon } from './RoleIcon';
+
+export interface HiddenBetMarker {
+  playerId: string;
+  playerName: string;
+  locked: boolean;
+}
 
 interface BoardCardProps {
   word: string;
@@ -13,11 +19,16 @@ interface BoardCardProps {
   /** Somente preenchido para Espião Mestre ou após o fim da partida. */
   secretRole: CardRole | null;
   revealed: RevealedCard | undefined;
-  /** Jogadores que marcaram esta carta em tempo real. */
+  /** Jogadores que marcaram esta carta em tempo real (equipe da vez). */
   markedBy: PlayerPresence[];
+  /** Marcadores de aposta escondida (visíveis APENAS para operativos da mesma equipe em espera). */
+  hiddenBetMarkers: HiddenBetMarker[];
+  /** Se o jogador atual está selecionando esta carta como rascunho de aposta escondida. */
+  isDraftHiddenBet: boolean;
   /** Animação recém-revelada (flip ou shake). */
   justRevealedAnim: 'flip' | 'shake' | null;
   canGuess: boolean;
+  canHiddenBet: boolean;
   isMyMark: boolean;
   onSelect: (index: number) => void;
 }
@@ -56,8 +67,11 @@ export function BoardCard({
   secretRole,
   revealed,
   markedBy,
+  hiddenBetMarkers,
+  isDraftHiddenBet,
   justRevealedAnim,
   canGuess,
+  canHiddenBet,
   isMyMark,
   onSelect,
 }: BoardCardProps) {
@@ -92,10 +106,14 @@ export function BoardCard({
   } else if (isMyMark) {
     containerStyle =
       'bg-amber-100 border-amber-400 text-slate-950 ring-2 ring-amber-400 scale-[1.03] z-10 shadow-lg';
+  } else if (isDraftHiddenBet || hiddenBetMarkers.length > 0) {
+    // Estilo visual distinto (roxo tracejado + alvo/cadeado) para apostas escondidas
+    containerStyle =
+      'bg-violet-100 border-dashed border-violet-500 text-slate-950 ring-2 ring-violet-400/80 shadow-md';
   } else if (markedBy.length > 0) {
     containerStyle =
       'bg-amber-50 border-amber-300 text-slate-950 ring-1 ring-amber-300/80 shadow-md';
-  } else if (canGuess) {
+  } else if (canGuess || canHiddenBet) {
     containerStyle =
       'bg-slate-100 border-slate-300 text-slate-900 hover:bg-white hover:border-amber-300 active:scale-95 shadow-sm';
   }
@@ -107,7 +125,7 @@ export function BoardCard({
         ? 'animate-card-flip'
         : '';
 
-  const interactive = canGuess && !isRevealed;
+  const interactive = (canGuess || canHiddenBet) && !isRevealed;
 
   return (
     <button
@@ -138,6 +156,20 @@ export function BoardCard({
         </span>
       )}
 
+      {/* Selo de aposta escondida (alvo ou cadeado) visível apenas para operativos da mesma equipe em espera */}
+      {!isRevealed && (isDraftHiddenBet || hiddenBetMarkers.length > 0) && (
+        <span
+          className="absolute top-0.5 left-0.5 text-violet-700"
+          aria-hidden="true"
+        >
+          {hiddenBetMarkers.some((m) => m.locked) ? (
+            <Lock className={isZoomed ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5 sm:w-3 sm:h-3'} />
+          ) : (
+            <Target className={isZoomed ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5 sm:w-3 sm:h-3'} />
+          )}
+        </span>
+      )}
+
       {/* Palavra (sempre em 1 linha sem quebrar no meio) */}
       <span
         style={{ fontSize: cardFontSize }}
@@ -146,7 +178,22 @@ export function BoardCard({
         {word}
       </span>
 
-      {/* Badges ao vivo com inicial/apelido de quem marcou a carta */}
+      {/* Badges ao vivo de aposta escondida (somente mesma equipe operativa) */}
+      {!isRevealed && hiddenBetMarkers.length > 0 && (
+        <div className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5 max-w-full px-0.5">
+          {hiddenBetMarkers.slice(0, 3).map((m) => (
+            <span
+              key={m.playerId}
+              title={m.playerName}
+              className="rounded-full bg-violet-600 text-white px-1 py-0.2 text-[7.5px] sm:text-[9px] font-black leading-tight shadow"
+            >
+              {isZoomed ? m.playerName.slice(0, 6) : m.playerName.slice(0, 2).toUpperCase()}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Badges ao vivo com inicial/apelido de quem marcou a carta (equipe ativa) */}
       {!isRevealed && markedBy.length > 0 && (
         <div className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5 max-w-full px-0.5">
           {markedBy.slice(0, 3).map((m) => {

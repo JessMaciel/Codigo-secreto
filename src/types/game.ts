@@ -47,7 +47,10 @@ export interface RevealedCard {
   index: number;
   role: CardRole;
   revealedBy: string;
+  revealedById?: string;
   revealedByTeam: TeamId;
+  clueId?: string | null;
+  spymasterId?: string | null;
   revealedAt: string;
 }
 
@@ -60,7 +63,41 @@ export interface Clue {
   word: string;
   count: ClueCount;
   givenBy: string;
+  spymasterId?: string;
   createdAt: string;
+}
+
+export interface HiddenBet {
+  id: string;
+  clueId: string;
+  turnTeam: TeamId;
+  spymasterId: string | null;
+  playerId: string;
+  playerName: string;
+  playerTeam: TeamId;
+  cardIndices: number[];
+  createdAt: string;
+}
+
+export interface PlayerScoreBreakdown {
+  ownHits: number;
+  spyClueHits: number;
+  hiddenBetHits: number;
+  spyDecoyPoints: number;
+  assassinOperative: number;
+  assassinSpy: number;
+  victoryBonus: number;
+}
+
+export interface PlayerScoreEntry {
+  playerId: string;
+  playerName: string;
+  lastTeam: TeamId | null;
+  operativePoints: number;
+  spymasterPoints: number;
+  victoryBonus: number;
+  totalPoints: number;
+  breakdown: PlayerScoreBreakdown;
 }
 
 export type GameEndReason =
@@ -106,6 +143,12 @@ export interface PublicRoomState {
   outcome: GameOutcome | null;
   /** Preenchido apenas quando `status === 'finished'` para revelar todo o tabuleiro. */
   fullKeyMap: CardRole[] | null;
+  /** Quantidade de cartas já reveladas no turno atual (trava apostas escondidas após > 0). */
+  turnCardsRevealedCount?: number;
+  /** Apostas escondidas registradas pelos operativos fora da vez (apuradas apenas ao fim). */
+  hiddenBets?: HiddenBet[];
+  /** Placar acumulado de rodadas anteriores nesta sala. */
+  pastRoundsScores?: Record<string, PlayerScoreEntry>;
   roundNumber: number;
   updatedAt: string;
 }

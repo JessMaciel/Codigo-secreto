@@ -100,6 +100,10 @@ export const soundEffects = {
   mark(): void {
     playTone(540, 0.06, 'sine', 0.045);
   },
+  betLocked(): void {
+    playTone(620, 0.07, 'sine', 0.055, 0);
+    playTone(780, 0.1, 'sine', 0.055, 0.06);
+  },
   clue(): void {
     playTone(523.25, 0.11, 'triangle', 0.07, 0);
     playTone(659.25, 0.15, 'triangle', 0.07, 0.09);

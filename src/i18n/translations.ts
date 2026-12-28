@@ -152,6 +152,30 @@ export interface Translations {
   reconnectingStatus: string;
   roomClosedNotice: string;
   spymasterKeyFailedNotice: string;
+  // Hidden bets & ranking
+  hiddenBetBanner: (max: number) => string;
+  hiddenBetSelected: (count: number, max: number) => string;
+  confirmHiddenBet: string;
+  hiddenBetLocked: (count: number) => string;
+  hiddenBetClosedTurnStarted: string;
+  hiddenBetClear: string;
+  rankingTitle: string;
+  tabGeneral: string;
+  tabSpymaster: string;
+  tabOperative: string;
+  thisMatch: string;
+  roomScoreboard: string;
+  resetScoreboard: string;
+  resetScoreboardConfirm: string;
+  ptsShort: string;
+  scoreOwnHits: (n: number) => string;
+  scoreSpyHits: (n: number) => string;
+  scoreBetHits: (n: number) => string;
+  scoreSpyDecoys: (n: number) => string;
+  scoreAssassinOp: (n: number) => string;
+  scoreAssassinSpy: (n: number) => string;
+  scoreVictoryBonus: string;
+  noScoreDetails: string;
   // Teams & roles
   teamRed: string;
   teamBlue: string;
@@ -278,6 +302,29 @@ const PT: Translations = {
   reconnectingStatus: 'reconectando',
   roomClosedNotice: 'A sala não existe mais ou foi encerrada.',
   spymasterKeyFailedNotice: 'Não foi possível carregar o mapa secreto. Toque em "Reconectar agora".',
+  hiddenBetBanner: (max) => `Aposta escondida: escolha até ${max} carta(s) da dica adversária (zero spoiler)`,
+  hiddenBetSelected: (count, max) => `${count}/${max} selecionada(s)`,
+  confirmHiddenBet: 'Confirmar palpite',
+  hiddenBetLocked: (count) => `Palpite travado (${count} carta(s)) • resultado no fim da partida`,
+  hiddenBetClosedTurnStarted: 'Apostas travadas: equipe ativa já virou carta neste turno',
+  hiddenBetClear: 'Limpar',
+  rankingTitle: 'Ranking da Partida',
+  tabGeneral: 'Geral',
+  tabSpymaster: 'Espião',
+  tabOperative: 'Operativo',
+  thisMatch: 'Esta partida',
+  roomScoreboard: 'Placar da sala',
+  resetScoreboard: 'Zerar placar',
+  resetScoreboardConfirm: 'Zerar placar acumulado da sala?',
+  ptsShort: 'pts',
+  scoreOwnHits: (n) => `${n} acerto(s) na vez (+${n})`,
+  scoreSpyHits: (n) => `${n} acerto(s) com sua dica (+${n})`,
+  scoreBetHits: (n) => `${n} aposta(s) certa(s) (+${n})`,
+  scoreSpyDecoys: (n) => `${n} despiste(s) como espião (+${n})`,
+  scoreAssassinOp: (n) => `Assassino revelado (-${n * 2})`,
+  scoreAssassinSpy: (n) => `Time no assassino (-${n})`,
+  scoreVictoryBonus: 'Bônus de vitória (+3)',
+  noScoreDetails: 'Sem pontos registrados ainda.',
   teamRed: 'Vermelha',
   teamBlue: 'Azul',
   teamGreen: 'Verde',
@@ -403,6 +450,29 @@ const EN: Translations = {
   reconnectingStatus: 'reconnecting',
   roomClosedNotice: 'This room no longer exists or has been closed.',
   spymasterKeyFailedNotice: 'Could not load the secret key map. Tap "Reconnect now".',
+  hiddenBetBanner: (max) => `Hidden bet: pick up to ${max} card(s) for the opponent's clue (zero spoiler)`,
+  hiddenBetSelected: (count, max) => `${count}/${max} selected`,
+  confirmHiddenBet: 'Confirm guess',
+  hiddenBetLocked: (count) => `Guess locked (${count} card(s)) • scored at game end`,
+  hiddenBetClosedTurnStarted: 'Bets locked: active team already revealed a card this turn',
+  hiddenBetClear: 'Clear',
+  rankingTitle: 'Match Ranking',
+  tabGeneral: 'Overall',
+  tabSpymaster: 'Spymaster',
+  tabOperative: 'Operative',
+  thisMatch: 'This match',
+  roomScoreboard: 'Room total',
+  resetScoreboard: 'Reset scores',
+  resetScoreboardConfirm: 'Reset accumulated room scores?',
+  ptsShort: 'pts',
+  scoreOwnHits: (n) => `${n} own-turn hit(s) (+${n})`,
+  scoreSpyHits: (n) => `${n} clue hit(s) (+${n})`,
+  scoreBetHits: (n) => `${n} hidden bet hit(s) (+${n})`,
+  scoreSpyDecoys: (n) => `${n} spy decoy(s) (+${n})`,
+  scoreAssassinOp: (n) => `Revealed assassin (-${n * 2})`,
+  scoreAssassinSpy: (n) => `Team hit assassin (-${n})`,
+  scoreVictoryBonus: 'Victory bonus (+3)',
+  noScoreDetails: 'No points scored yet.',
   teamRed: 'Red',
   teamBlue: 'Blue',
   teamGreen: 'Green',
@@ -528,6 +598,29 @@ const FR: Translations = {
   reconnectingStatus: 'reconnexion',
   roomClosedNotice: 'Ce salon n’existe plus ou a été fermé.',
   spymasterKeyFailedNotice: 'Impossible de charger la carte secrète. Touchez « Reconnecter maintenant ».',
+  hiddenBetBanner: (max) => `Pari caché : choisissez jusqu’à ${max} carte(s) (zéro spoiler)`,
+  hiddenBetSelected: (count, max) => `${count}/${max} sélectionnée(s)`,
+  confirmHiddenBet: 'Confirmer le pari',
+  hiddenBetLocked: (count) => `Pari verrouillé (${count} carte(s)) • score en fin de partie`,
+  hiddenBetClosedTurnStarted: 'Paris verrouillés : l’équipe active a déjà révélé une carte',
+  hiddenBetClear: 'Effacer',
+  rankingTitle: 'Classement',
+  tabGeneral: 'Général',
+  tabSpymaster: 'Espion',
+  tabOperative: 'Agent',
+  thisMatch: 'Cette partie',
+  roomScoreboard: 'Score du salon',
+  resetScoreboard: 'Réinitialiser',
+  resetScoreboardConfirm: 'Réinitialiser le score cumulé du salon ?',
+  ptsShort: 'pts',
+  scoreOwnHits: (n) => `${n} bonne(s) carte(s) (+${n})`,
+  scoreSpyHits: (n) => `${n} carte(s) sur votre indice (+${n})`,
+  scoreBetHits: (n) => `${n} pari(s) réussi(s) (+${n})`,
+  scoreSpyDecoys: (n) => `${n} piège(s) d’espion (+${n})`,
+  scoreAssassinOp: (n) => `Assassin révélé (-${n * 2})`,
+  scoreAssassinSpy: (n) => `Équipe sur l’assassin (-${n})`,
+  scoreVictoryBonus: 'Bonus victoire (+3)',
+  noScoreDetails: 'Aucun point pour le moment.',
   teamRed: 'Rouge',
   teamBlue: 'Bleue',
   teamGreen: 'Verte',

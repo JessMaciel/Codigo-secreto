@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameBoardScreen } from './components/GameBoardScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
+import { calculateMatchScores, mergeScoreboards } from './game/engine';
 import {
   getSavedUILanguage,
   getTranslations,
@@ -29,7 +30,7 @@ import {
   saveSession,
   setRoomCodeInUrl,
 } from './utils/playerIdentity';
-import { registerAudioUnlock } from './utils/soundEffects';
+import { registerAudioUnlock, soundEffects } from './utils/soundEffects';
 
 export function App() {
   const isOnline = roomService.isRealtimeOnline();
@@ -430,10 +431,36 @@ export function App() {
     });
   };
 
+  const handleSubmitHiddenBet = async (cardIndices: number[]) => {
+    if (!room) return;
+    await runAction(async () => {
+      const updated = await roomService.submitHiddenBet(room.code, playerId, cardIndices);
+      soundEffects.betLocked();
+      setRoom(updated);
+    });
+  };
+
+  const handleResetScoreboard = async () => {
+    if (!room) return;
+    await runAction(async () => {
+      const updated = await roomService.updateRoomScoreboard(room.code, playerId, {});
+      setRoom(updated);
+    });
+  };
+
+  const persistFinishedScoresIfNeeded = async (currentRoom: PublicRoomState) => {
+    if (currentRoom.status !== 'finished') return currentRoom;
+    const accumulated = mergeScoreboards(
+      currentRoom.pastRoundsScores ?? {},
+      calculateMatchScores(currentRoom),
+    );
+    return roomService.updateRoomScoreboard(currentRoom.code, playerId, accumulated);
+  };
+
   const handleStartNewRound = async (settings: RoomSettings, shuffleTeams: boolean) => {
     if (!room) return;
     await runAction(async () => {
-      let current = room;
+      let current = await persistFinishedScoresIfNeeded(room);
       if (shuffleTeams) {
         current = await roomService.updateSettings(room.code, playerId, settings);
         current = await roomService.shufflePlayers(room.code, playerId, current);
@@ -446,6 +473,7 @@ export function App() {
   const handleReturnToLobby = async () => {
     if (!room) return;
     await runAction(async () => {
+      await persistFinishedScoresIfNeeded(room);
       const updated = await roomService.returnToLobby(room.code, playerId);
       setSpymasterKey(null);
       setRoom(updated);
@@ -530,6 +558,8 @@ export function App() {
           onSubmitClue={handleSubmitClue}
           onRevealCard={handleRevealCard}
           onEndTurn={handleEndTurn}
+          onSubmitHiddenBet={handleSubmitHiddenBet}
+          onResetScoreboard={handleResetScoreboard}
           onStartNewRound={handleStartNewRound}
           onReturnToLobby={handleReturnToLobby}
           onSelectRole={handleSelectRole}

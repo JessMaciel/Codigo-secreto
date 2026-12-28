@@ -10,6 +10,7 @@ import type {
   Player,
   PlayerPresence,
   PlayerRole,
+  PlayerScoreEntry,
   PublicRoomState,
   RoomSettings,
   TeamId,
@@ -225,15 +226,54 @@ export const roomService = {
   },
 
   async endTurn(code: string, playerId: string): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
     if (!supabase) {
-      return localRoomBackend.endTurn(code, playerId);
+      return localRoomBackend.endTurn(upper, playerId);
     }
 
     const { data, error } = await supabase.rpc('end_turn', {
-      p_code: code,
+      p_code: upper,
       p_player_id: playerId,
     });
     throwIfError(error, 'Erro ao encerrar turno.');
+    return data as PublicRoomState;
+  },
+
+  async submitHiddenBet(
+    code: string,
+    playerId: string,
+    cardIndices: number[],
+  ): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
+    if (!supabase) {
+      return localRoomBackend.submitHiddenBet(upper, playerId, cardIndices);
+    }
+
+    const { data, error } = await supabase.rpc('submit_hidden_bet', {
+      p_code: upper,
+      p_player_id: playerId,
+      p_card_indices: cardIndices,
+    });
+    throwIfError(error, 'Erro ao registrar aposta escondida.');
+    return data as PublicRoomState;
+  },
+
+  async updateRoomScoreboard(
+    code: string,
+    hostId: string,
+    scoreboard: Record<string, PlayerScoreEntry>,
+  ): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
+    if (!supabase) {
+      return localRoomBackend.updateRoomScoreboard(upper, hostId, scoreboard);
+    }
+
+    const { data, error } = await supabase.rpc('update_room_scoreboard', {
+      p_code: upper,
+      p_host_id: hostId,
+      p_scoreboard: scoreboard,
+    });
+    throwIfError(error, 'Erro ao atualizar placar da sala.');
     return data as PublicRoomState;
   },
 

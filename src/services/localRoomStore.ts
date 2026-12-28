@@ -2,6 +2,7 @@ import {
   applyEndTurn,
   applyRevealCard,
   applySubmitClue,
+  applySubmitHiddenBet,
   createInitialRoomState,
   generateRoomCode,
   getTeamsForMode,
@@ -13,6 +14,7 @@ import type {
   ClueCount,
   Player,
   PlayerRole,
+  PlayerScoreEntry,
   PublicRoomState,
   RoomSettings,
   TeamId,
@@ -235,6 +237,37 @@ export const localRoomBackend = {
     return next;
   },
 
+  async submitHiddenBet(
+    code: string,
+    playerId: string,
+    cardIndices: number[],
+  ): Promise<PublicRoomState> {
+    const state = readPublic(code);
+    if (!state) throw new Error('Sala não encontrada.');
+    const next = applySubmitHiddenBet(state, playerId, cardIndices);
+    writePublic(next);
+    return next;
+  },
+
+  async updateRoomScoreboard(
+    code: string,
+    hostId: string,
+    scoreboard: Record<string, PlayerScoreEntry>,
+  ): Promise<PublicRoomState> {
+    const state = readPublic(code);
+    if (!state) throw new Error('Sala não encontrada.');
+    if (state.hostId !== hostId) {
+      throw new Error('Apenas o anfitrião pode atualizar o placar da sala.');
+    }
+    const next: PublicRoomState = {
+      ...state,
+      pastRoundsScores: scoreboard,
+      updatedAt: new Date().toISOString(),
+    };
+    writePublic(next);
+    return next;
+  },
+
   async returnToLobby(code: string, hostId: string): Promise<PublicRoomState> {
     const state = readPublic(code);
     if (!state) throw new Error('Sala não encontrada.');
@@ -250,6 +283,8 @@ export const localRoomBackend = {
       phase: 'spymaster',
       currentClue: null,
       guessesRemaining: null,
+      turnCardsRevealedCount: 0,
+      hiddenBets: [],
       clueHistory: [],
       remainingCounts: {},
       outcome: null,

@@ -5,7 +5,9 @@ import type {
   ClueCount,
   GameMode,
   GameOutcome,
+  HiddenBet,
   Player,
+  PlayerScoreEntry,
   PublicRoomState,
   RoomSettings,
   TeamId,
@@ -161,6 +163,13 @@ export function getInitialGuessesForClue(count: ClueCount): number | null {
   return count + 1;
 }
 
+export function getMaxHiddenBetsForClue(count: ClueCount): number {
+  if (count === null || count <= 0) {
+    return 1;
+  }
+  return count;
+}
+
 export function applySubmitClue(
   room: PublicRoomState,
   playerId: string,
@@ -195,6 +204,7 @@ export function applySubmitClue(
     word: validated.word,
     count,
     givenBy: player.name,
+    spymasterId: player.id,
     createdAt: new Date().toISOString(),
   };
 
@@ -203,6 +213,7 @@ export function applySubmitClue(
     phase: 'operative',
     currentClue: clue,
     guessesRemaining: getInitialGuessesForClue(count),
+    turnCardsRevealedCount: 0,
     clueHistory: [clue, ...room.clueHistory],
     updatedAt: new Date().toISOString(),
   };
@@ -227,6 +238,66 @@ export function applyEndTurn(room: PublicRoomState, playerId: string): PublicRoo
     phase: 'spymaster',
     currentClue: null,
     guessesRemaining: null,
+    turnCardsRevealedCount: 0,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function applySubmitHiddenBet(
+  room: PublicRoomState,
+  playerId: string,
+  rawCardIndices: number[],
+): PublicRoomState {
+  if (room.status !== 'playing' || room.phase !== 'operative' || !room.currentClue) {
+    throw new Error('Apostas escondidas só podem ser enviadas durante a fase de palpites.');
+  }
+
+  if ((room.turnCardsRevealedCount ?? 0) > 0) {
+    throw new Error('As apostas deste turno já travaram porque a equipe ativa revelou uma carta.');
+  }
+
+  const player = room.players.find((p) => p.id === playerId);
+  const activeTeam = getActiveTeam(room);
+  if (!player || player.role !== 'operative' || !player.team || player.team === activeTeam) {
+    throw new Error('Apenas Operativos das equipes em espera podem registrar apostas escondidas.');
+  }
+
+  const clueId = room.currentClue.id;
+  const existingBets = room.hiddenBets ?? [];
+  if (existingBets.some((b) => b.clueId === clueId && b.playerId === playerId)) {
+    throw new Error('Você já confirmou seu palpite escondido para esta dica.');
+  }
+
+  const uniqueIndices = Array.from(new Set(rawCardIndices));
+  const maxBets = getMaxHiddenBetsForClue(room.currentClue.count);
+  if (uniqueIndices.length < 1 || uniqueIndices.length > maxBets) {
+    throw new Error(`Escolha entre 1 e ${maxBets} carta(s) para sua aposta escondida.`);
+  }
+
+  for (const idx of uniqueIndices) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= room.words.length) {
+      throw new Error('Carta inválida na aposta escondida.');
+    }
+    if (room.revealed[String(idx)]) {
+      throw new Error('Não é possível apostar em uma carta já revelada.');
+    }
+  }
+
+  const bet: HiddenBet = {
+    id: generateId(),
+    clueId,
+    turnTeam: activeTeam,
+    spymasterId: room.currentClue.spymasterId ?? null,
+    playerId: player.id,
+    playerName: player.name,
+    playerTeam: player.team,
+    cardIndices: uniqueIndices,
+    createdAt: new Date().toISOString(),
+  };
+
+  return {
+    ...room,
+    hiddenBets: [...existingBets, bet],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -268,10 +339,14 @@ export function applyRevealCard(
       index: cardIndex,
       role: cardRole,
       revealedBy: player.name,
+      revealedById: player.id,
       revealedByTeam: activeTeam,
+      clueId: room.currentClue?.id ?? null,
+      spymasterId: room.currentClue?.spymasterId ?? null,
       revealedAt: now,
     },
   };
+  const nextTurnRevealedCount = (room.turnCardsRevealedCount ?? 0) + 1;
 
   const remainingCounts = { ...room.remainingCounts };
   if (cardRole === 'red' || cardRole === 'blue' || cardRole === 'green') {
@@ -341,7 +416,7 @@ export function applyRevealCard(
       };
     }
 
-    // Modo 3 equipes padrão: elimina a equipe e continua entre as 2 restantes
+    // Modo 3 equipes padrão: elimina equipe e continua entre as 2 restantes
     const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, eliminatedTeams);
     return {
       ...room,
@@ -352,6 +427,7 @@ export function applyRevealCard(
       phase: 'spymaster',
       currentClue: null,
       guessesRemaining: null,
+      turnCardsRevealedCount: 0,
       updatedAt: now,
     };
   }
@@ -372,6 +448,7 @@ export function applyRevealCard(
         remainingCounts,
         currentClue: null,
         guessesRemaining: null,
+        turnCardsRevealedCount: nextTurnRevealedCount,
         outcome,
         fullKeyMap: [...keyMap],
         updatedAt: now,
@@ -392,6 +469,7 @@ export function applyRevealCard(
         phase: 'spymaster',
         currentClue: null,
         guessesRemaining: null,
+        turnCardsRevealedCount: 0,
         updatedAt: now,
       };
     }
@@ -401,6 +479,7 @@ export function applyRevealCard(
       revealed,
       remainingCounts,
       guessesRemaining: nextGuesses,
+      turnCardsRevealedCount: nextTurnRevealedCount,
       updatedAt: now,
     };
   }
@@ -415,6 +494,7 @@ export function applyRevealCard(
     phase: 'spymaster',
     currentClue: null,
     guessesRemaining: null,
+    turnCardsRevealedCount: 0,
     updatedAt: now,
   };
 }
@@ -463,6 +543,9 @@ export function createInitialRoomState(
     remainingCounts: {},
     outcome: null,
     fullKeyMap: null,
+    turnCardsRevealedCount: 0,
+    hiddenBets: [],
+    pastRoundsScores: {},
     roundNumber: 0,
     updatedAt: new Date().toISOString(),
   };
@@ -484,6 +567,12 @@ export function startNewRoundState(
     return p;
   });
 
+  // Se a rodada anterior terminou, acumula a pontuação no placar da sala
+  const pastRoundsScores =
+    room.status === 'finished'
+      ? mergeScoreboards(room.pastRoundsScores ?? {}, calculateMatchScores(room))
+      : room.pastRoundsScores ?? {};
+
   const publicState: PublicRoomState = {
     ...room,
     status: 'playing',
@@ -497,6 +586,9 @@ export function startNewRoundState(
     phase: 'spymaster',
     currentClue: null,
     guessesRemaining: null,
+    turnCardsRevealedCount: 0,
+    hiddenBets: [],
+    pastRoundsScores,
     clueHistory: [],
     remainingCounts,
     outcome: null,
@@ -506,4 +598,191 @@ export function startNewRoundState(
   };
 
   return { publicState, keyMap };
+}
+
+function createEmptyScoreEntry(
+  playerId: string,
+  playerName: string,
+  lastTeam: TeamId | null,
+): PlayerScoreEntry {
+  return {
+    playerId,
+    playerName,
+    lastTeam,
+    operativePoints: 0,
+    spymasterPoints: 0,
+    victoryBonus: 0,
+    totalPoints: 0,
+    breakdown: {
+      ownHits: 0,
+      spyClueHits: 0,
+      hiddenBetHits: 0,
+      spyDecoyPoints: 0,
+      assassinOperative: 0,
+      assassinSpy: 0,
+      victoryBonus: 0,
+    },
+  };
+}
+
+/**
+ * Calcula a pontuação individual da partida concluída (zero spoiler — usa `fullKeyMap`).
+ * Regras:
+ * - Acerto do próprio time (na sua vez): +1 pt Operativo (quem revelou) e +1 pt Espião (Espião da vez).
+ * - Aposta escondida certa (carta é da equipe da dica): +1 pt Operativo (quem apostou).
+ * - Aposta escondida errada (duelo justo): +1 pt Espião (Espião que deu a dica).
+ * - Assassino: -2 pts Operativo (quem revelou) e -1 pt Espião (Espião da vez).
+ * - Bônus de vitória: +3 pts no Total para cada jogador da equipe vencedora.
+ */
+export function calculateMatchScores(room: PublicRoomState): Record<string, PlayerScoreEntry> {
+  const scores: Record<string, PlayerScoreEntry> = {};
+
+  const ensurePlayer = (id: string, name: string, team: TeamId | null): PlayerScoreEntry => {
+    if (!scores[id]) {
+      scores[id] = createEmptyScoreEntry(id, name, team);
+    } else if (team) {
+      scores[id].lastTeam = team;
+    }
+    return scores[id];
+  };
+
+  // Inicializa todos os jogadores atuais na sala
+  for (const p of room.players) {
+    ensurePlayer(p.id, p.name, p.team);
+  }
+
+  const findSpymasterForTeam = (team: TeamId): Player | undefined =>
+    room.players.find((p) => p.team === team && p.role === 'spymaster');
+
+  const resolveSpymaster = (
+    spymasterId: string | null | undefined,
+    team: TeamId,
+  ): { id: string; name: string; team: TeamId } | null => {
+    if (spymasterId) {
+      const found = room.players.find((p) => p.id === spymasterId);
+      if (found) return { id: found.id, name: found.name, team };
+      return { id: spymasterId, name: scores[spymasterId]?.playerName ?? 'Espião', team };
+    }
+    const fallback = findSpymasterForTeam(team);
+    return fallback ? { id: fallback.id, name: fallback.name, team } : null;
+  };
+
+  // 1) Cartas reveladas na partida
+  for (const card of Object.values(room.revealed)) {
+    const opPlayer = card.revealedById
+      ? room.players.find((p) => p.id === card.revealedById)
+      : room.players.find((p) => p.name === card.revealedBy && p.team === card.revealedByTeam);
+    const opId = card.revealedById ?? opPlayer?.id;
+    const spy = resolveSpymaster(card.spymasterId, card.revealedByTeam);
+
+    if (card.role === card.revealedByTeam) {
+      // Acertou carta do próprio time
+      if (opId) {
+        const entry = ensurePlayer(opId, card.revealedBy, card.revealedByTeam);
+        entry.operativePoints += 1;
+        entry.breakdown.ownHits += 1;
+      }
+      if (spy) {
+        const spyEntry = ensurePlayer(spy.id, spy.name, spy.team);
+        spyEntry.spymasterPoints += 1;
+        spyEntry.breakdown.spyClueHits += 1;
+      }
+    } else if (card.role === 'assassin') {
+      // Acertou o Assassino
+      if (opId) {
+        const entry = ensurePlayer(opId, card.revealedBy, card.revealedByTeam);
+        entry.operativePoints -= 2;
+        entry.breakdown.assassinOperative += 1;
+      }
+      if (spy) {
+        const spyEntry = ensurePlayer(spy.id, spy.name, spy.team);
+        spyEntry.spymasterPoints -= 1;
+        spyEntry.breakdown.assassinSpy += 1;
+      }
+    }
+  }
+
+  // 2) Apostas escondidas (apuradas apenas com o mapa completo ao fim da partida)
+  const keyMap = room.fullKeyMap;
+  if (keyMap && room.hiddenBets && room.hiddenBets.length > 0) {
+    for (const bet of room.hiddenBets) {
+      const bettor = ensurePlayer(bet.playerId, bet.playerName, bet.playerTeam);
+      const clueSpy = resolveSpymaster(bet.spymasterId, bet.turnTeam);
+
+      for (const cardIndex of bet.cardIndices) {
+        const actualRole = keyMap[cardIndex];
+        if (!actualRole) continue;
+
+        if (actualRole === bet.turnTeam) {
+          // Aposta escondida certa -> +1 pt Operativo
+          bettor.operativePoints += 1;
+          bettor.breakdown.hiddenBetHits += 1;
+        } else if (clueSpy) {
+          // Aposta escondida errada -> +1 pt Espião (despiste)
+          const spyEntry = ensurePlayer(clueSpy.id, clueSpy.name, clueSpy.team);
+          spyEntry.spymasterPoints += 1;
+          spyEntry.breakdown.spyDecoyPoints += 1;
+        }
+      }
+    }
+  }
+
+  // 3) Bônus de vitória (+3 pts no Total para cada jogador da equipe vencedora)
+  const winners = room.outcome?.winners ?? [];
+  if (winners.length > 0) {
+    for (const p of room.players) {
+      if (p.team && winners.includes(p.team)) {
+        const entry = ensurePlayer(p.id, p.name, p.team);
+        entry.victoryBonus += 3;
+        entry.breakdown.victoryBonus += 3;
+      }
+    }
+  }
+
+  // 4) Calcula totais finais
+  for (const entry of Object.values(scores)) {
+    entry.totalPoints = entry.operativePoints + entry.spymasterPoints + entry.victoryBonus;
+  }
+
+  return scores;
+}
+
+export function mergeScoreboards(
+  base: Record<string, PlayerScoreEntry>,
+  addition: Record<string, PlayerScoreEntry>,
+): Record<string, PlayerScoreEntry> {
+  const merged: Record<string, PlayerScoreEntry> = {};
+
+  for (const [id, entry] of Object.entries(base)) {
+    merged[id] = {
+      ...entry,
+      breakdown: { ...entry.breakdown },
+    };
+  }
+
+  for (const [id, add] of Object.entries(addition)) {
+    if (!merged[id]) {
+      merged[id] = {
+        ...add,
+        breakdown: { ...add.breakdown },
+      };
+    } else {
+      const cur = merged[id];
+      cur.playerName = add.playerName || cur.playerName;
+      cur.lastTeam = add.lastTeam ?? cur.lastTeam;
+      cur.operativePoints += add.operativePoints;
+      cur.spymasterPoints += add.spymasterPoints;
+      cur.victoryBonus += add.victoryBonus;
+      cur.totalPoints = cur.operativePoints + cur.spymasterPoints + cur.victoryBonus;
+      cur.breakdown.ownHits += add.breakdown.ownHits;
+      cur.breakdown.spyClueHits += add.breakdown.spyClueHits;
+      cur.breakdown.hiddenBetHits += add.breakdown.hiddenBetHits;
+      cur.breakdown.spyDecoyPoints += add.breakdown.spyDecoyPoints;
+      cur.breakdown.assassinOperative += add.breakdown.assassinOperative;
+      cur.breakdown.assassinSpy += add.breakdown.assassinSpy;
+      cur.breakdown.victoryBonus += add.breakdown.victoryBonus;
+    }
+  }
+
+  return merged;
 }
