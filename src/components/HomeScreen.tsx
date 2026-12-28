@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Eye, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
+import { BookOpen, Eye, Handshake, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
 import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
 import type { RoomSettings, TimerPreset } from '../types/game';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { HowToPlayModal } from './HowToPlayModal';
 import { LanguageSelector } from './LanguageSelector';
 
 interface HomeScreenProps {
@@ -49,8 +50,10 @@ export function HomeScreen({
     wordLanguage: 'pt',
     teamPlayerLimit: null,
     timerPreset: 'normal',
+    duetMaxTurns: 9,
   });
   const [localError, setLocalError] = useState<string | null>(null);
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -106,6 +109,16 @@ export function HomeScreen({
             {t.appTitle}
           </h1>
           <p className="text-sm text-slate-400">{t.appTagline}</p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setHowToPlayOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3.5 py-1.5 text-xs font-bold text-amber-300 transition"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{t.howToPlay}</span>
+            </button>
+          </div>
         </header>
 
         {/* Status de conexão */}
@@ -185,42 +198,58 @@ export function HomeScreen({
 
           {tab === 'create' ? (
             <div className="space-y-3">
-              {/* Modo 2 ou 3 equipes */}
+              {/* Modo 2 equipes, 3 equipes ou Dupla */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">
                   {t.gameMode}
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSettings((s) => ({ ...s, mode: '2teams' }))}
-                    className={`rounded-xl border p-3 text-left transition ${
+                    className={`rounded-xl border p-2.5 text-left transition ${
                       settings.mode === '2teams'
                         ? 'bg-amber-500/15 border-amber-400 text-white'
                         : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-extrabold text-sm">
-                      <Users className="w-4 h-4 text-amber-400" />
-                      <span>{t.twoTeams}</span>
+                    <div className="flex items-center gap-1 font-extrabold text-xs">
+                      <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">{t.twoTeams}</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">{t.twoTeamsDesc}</p>
+                    <p className="text-[10px] text-slate-400 mt-1 leading-tight">5×5 • 25</p>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setSettings((s) => ({ ...s, mode: '3teams' }))}
-                    className={`rounded-xl border p-3 text-left transition ${
+                    className={`rounded-xl border p-2.5 text-left transition ${
                       settings.mode === '3teams'
                         ? 'bg-amber-500/15 border-amber-400 text-white'
                         : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-extrabold text-sm">
-                      <Users className="w-4 h-4 text-emerald-400" />
-                      <span>{t.threeTeams}</span>
+                    <div className="flex items-center gap-1 font-extrabold text-xs">
+                      <Users className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <span className="truncate">{t.threeTeams}</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">{t.threeTeamsDesc}</p>
+                    <p className="text-[10px] text-slate-400 mt-1 leading-tight">6×6 • 36</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSettings((s) => ({ ...s, mode: 'duet' }))}
+                    className={`rounded-xl border p-2.5 text-left transition ${
+                      settings.mode === 'duet'
+                        ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 font-extrabold text-xs">
+                      <Handshake className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="truncate">{t.duetMode}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1 leading-tight">Co-op 5×5</p>
                   </button>
                 </div>
               </div>
@@ -252,32 +281,57 @@ export function HomeScreen({
                 </div>
               </div>
 
-              {/* Limite de jogadores por equipe */}
-              <div className="space-y-2 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-200">{t.teamSettings}</span>
-                  <span className="text-[10px] text-slate-400">{t.freeTeamsDesc}</span>
+              {/* Limite de jogadores (competitivo) OU Limite de turnos (Dupla) */}
+              {settings.mode === 'duet' ? (
+                <div className="space-y-1.5 rounded-xl bg-emerald-950/35 border border-emerald-500/40 p-3">
+                  <span className="block text-xs font-bold text-emerald-200">{t.duetTurnsLabel}</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([9, 11] as const).map((turns) => {
+                      const active = (settings.duetMaxTurns ?? 9) === turns;
+                      return (
+                        <button
+                          key={turns}
+                          type="button"
+                          onClick={() => setSettings((s) => ({ ...s, duetMaxTurns: turns }))}
+                          className={`rounded-lg border py-1.5 px-2 text-xs font-bold transition ${
+                            active
+                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100'
+                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {turns === 9 ? t.duetTurns9 : t.duetTurns11}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {TEAM_LIMIT_OPTIONS.map((limit) => {
-                    const active = (settings.teamPlayerLimit ?? null) === limit;
-                    return (
-                      <button
-                        key={limit === null ? 'free' : limit}
-                        type="button"
-                        onClick={() => setSettings((s) => ({ ...s, teamPlayerLimit: limit }))}
-                        className={`rounded-lg border py-1.5 text-xs font-bold transition ${
-                          active
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400'
-                        }`}
-                      >
-                        {limit === null ? t.noLimit : t.playersPerTeam(limit)}
-                      </button>
-                    );
-                  })}
+              ) : (
+                <div className="space-y-2 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">{t.teamSettings}</span>
+                    <span className="text-[10px] text-slate-400">{t.freeTeamsDesc}</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {TEAM_LIMIT_OPTIONS.map((limit) => {
+                      const active = (settings.teamPlayerLimit ?? null) === limit;
+                      return (
+                        <button
+                          key={limit === null ? 'free' : limit}
+                          type="button"
+                          onClick={() => setSettings((s) => ({ ...s, teamPlayerLimit: limit }))}
+                          className={`rounded-lg border py-1.5 text-xs font-bold transition ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {limit === null ? t.noLimit : t.playersPerTeam(limit)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Timer por turno */}
               <div className="space-y-1.5 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
@@ -382,6 +436,8 @@ export function HomeScreen({
       </div>
 
       <footer className="text-center text-[11px] text-slate-500 pt-5">{t.footerNote}</footer>
+
+      <HowToPlayModal open={howToPlayOpen} t={t} onClose={() => setHowToPlayOpen(false)} />
     </div>
   );
 }

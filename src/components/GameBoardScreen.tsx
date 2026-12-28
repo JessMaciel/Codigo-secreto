@@ -6,6 +6,8 @@ import {
   Crown,
   Eye,
   Flag,
+  Handshake,
+  HelpCircle,
   History,
   Lock,
   LogOut,
@@ -50,6 +52,7 @@ import { isSoundMuted, setSoundMuted, soundEffects } from '../utils/soundEffects
 import { BoardCard, type HiddenBetMarker } from './BoardCard';
 import { ClueHistoryModal } from './ClueHistoryModal';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { HowToPlayModal } from './HowToPlayModal';
 import { InviteButton } from './InviteButton';
 import { LanguageSelector } from './LanguageSelector';
 import { MatchRanking } from './MatchRanking';
@@ -116,6 +119,8 @@ export function GameBoardScreen({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [newRoundOpen, setNewRoundOpen] = useState(false);
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const [duetViewEndMap, setDuetViewEndMap] = useState<'A' | 'B'>('A');
   const [copied, setCopied] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
 
@@ -143,24 +148,36 @@ export function GameBoardScreen({
 
   const isHost = room.hostId === me.id;
   const isFinished = room.status === 'finished';
-  const isSpymaster = me.role === 'spymaster';
+  const isDuet = room.settings.mode === 'duet';
+  const duetActiveClueSide = room.duetActiveClueSide ?? 'A';
+  const duetPartner = isDuet ? room.players.find((p) => p.id !== me.id) ?? null : null;
+  const duetFoundCount = 15 - (room.duetWordsRemaining ?? 15);
+  const duetTurnsLeft = room.duetTurnsRemaining ?? room.settings.duetMaxTurns ?? 9;
+
+  const isSpymaster = isDuet ? me.duetSide === duetActiveClueSide : me.role === 'spymaster';
   const activeTeam = getActiveTeam(room);
-  const activeVisual = ROLE_VISUALS[activeTeam];
+  const activeVisual = ROLE_VISUALS[isDuet ? 'green' : activeTeam];
   const gridDim = getGridDimension(room.settings.mode);
 
-  const isMySpymasterTurn =
-    !isFinished &&
-    room.phase === 'spymaster' &&
-    me.role === 'spymaster' &&
-    me.team === activeTeam;
+  const isMySpymasterTurn = isDuet
+    ? !isFinished && room.phase === 'spymaster' && me.duetSide === duetActiveClueSide
+    : !isFinished &&
+      room.phase === 'spymaster' &&
+      me.role === 'spymaster' &&
+      me.team === activeTeam;
 
-  const isMyOperativeTurn =
-    !isFinished &&
-    room.phase === 'operative' &&
-    me.role === 'operative' &&
-    me.team === activeTeam;
+  const isMyOperativeTurn = isDuet
+    ? !isFinished &&
+      room.phase === 'operative' &&
+      Boolean(me.duetSide) &&
+      me.duetSide !== duetActiveClueSide
+    : !isFinished &&
+      room.phase === 'operative' &&
+      me.role === 'operative' &&
+      me.team === activeTeam;
 
   const isWaitingOperative =
+    !isDuet &&
     !isFinished &&
     room.phase === 'operative' &&
     room.currentClue !== null &&
@@ -197,7 +214,7 @@ export function GameBoardScreen({
 
   // Detecta mudança de turno -> banner animado
   useEffect(() => {
-    if (isFinished) return;
+    if (isFinished || isDuet) return;
     const key = `${room.roundNumber}-${room.currentTurnIndex}`;
     if (prevTurnKeyRef.current && prevTurnKeyRef.current !== key) {
       setTurnBannerTeam(activeTeam);
@@ -206,7 +223,7 @@ export function GameBoardScreen({
       return () => clearTimeout(timer);
     }
     prevTurnKeyRef.current = key;
-  }, [room.roundNumber, room.currentTurnIndex, activeTeam, isFinished]);
+  }, [room.roundNumber, room.currentTurnIndex, activeTeam, isFinished, isDuet]);
 
   // Detecta nova ação ao vivo -> flash central por ~2s + som (dica / tempo esgotado)
   useEffect(() => {
@@ -415,11 +432,17 @@ export function GameBoardScreen({
     return map;
   }, [isWaitingOperative, room.currentClue, room.hiddenBets, me.team, me.id, me.name, myConfirmedBet, draftHiddenBet]);
 
-  const effectiveKeyMap: CardRole[] | null = isFinished
-    ? room.fullKeyMap
-    : isSpymaster
-      ? spymasterKey
-      : null;
+  const effectiveKeyMap: CardRole[] | null = isDuet
+    ? isFinished && room.duetFullMaps
+      ? duetViewEndMap === 'A'
+        ? room.duetFullMaps.sideA
+        : room.duetFullMaps.sideB
+      : spymasterKey
+    : isFinished
+      ? room.fullKeyMap
+      : isSpymaster
+        ? spymasterKey
+        : null;
 
   const handleClueSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -600,22 +623,29 @@ export function GameBoardScreen({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => setRolePickerOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 max-w-[160px] truncate"
-          >
-            {isSpymaster ? (
-              <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            ) : (
-              <UserCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            )}
-            <span className="truncate">
-              {me.team && me.role
-                ? `${getTeamShort(me.team)} • ${isSpymaster ? t.spymaster : t.operatives}`
-                : t.chooseTeamAndRole}
+          {isDuet ? (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-950/80 border border-emerald-500/40 px-2 py-1 text-[11px] font-bold text-emerald-200 max-w-[160px] truncate">
+              <Handshake className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">{t.duetSideLabel(me.duetSide ?? 'A')}</span>
             </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setRolePickerOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 max-w-[160px] truncate"
+            >
+              {isSpymaster ? (
+                <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              ) : (
+                <UserCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              )}
+              <span className="truncate">
+                {me.team && me.role
+                  ? `${getTeamShort(me.team)} • ${isSpymaster ? t.spymaster : t.operatives}`
+                  : t.chooseTeamAndRole}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Linha 2: Idioma + Controles compactos (todos cabem confortavelmente em 360px) */}
@@ -674,6 +704,16 @@ export function GameBoardScreen({
 
             <button
               type="button"
+              onClick={() => setHowToPlayOpen(true)}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 p-1.5 text-slate-300 hover:text-amber-300"
+              title={t.howToPlay}
+              aria-label={t.howToPlay}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => void onLeaveRoom()}
               className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 hover:border-rose-500/50 p-1.5 text-slate-300 hover:text-rose-300"
               title={t.leaveRoom}
@@ -685,68 +725,95 @@ export function GameBoardScreen({
         </div>
       </header>
 
-      {/* Placar compacto das equipes + membros */}
-      <div className={`grid gap-1.5 px-1 ${room.turnOrder.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        {room.turnOrder.map((teamId) => {
-          const v = ROLE_VISUALS[teamId];
-          const remaining = room.remainingCounts[teamId] ?? 0;
-          const isEliminated = room.eliminatedTeams.includes(teamId);
-          const isActive = !isFinished && activeTeam === teamId;
-          const isWinner = isFinished && room.outcome?.winners.includes(teamId);
-          const members = room.players.filter((p) => p.team === teamId);
+      {/* Placar compacto das equipes + membros (ou Placar Cooperativo no Modo Dupla) */}
+      {isDuet ? (
+        <div className="grid grid-cols-2 gap-1.5 px-1">
+          <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-emerald-100">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Handshake className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-xs font-extrabold truncate">{t.duetWordsLeft(duetFoundCount)}</span>
+            </div>
+            <span className="text-base font-black tabular-nums text-emerald-300">
+              {duetFoundCount}/15
+            </span>
+          </div>
+          <div
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
+              duetTurnsLeft <= 2
+                ? 'border-rose-500/60 bg-rose-950/50 text-rose-100'
+                : 'border-amber-500/40 bg-amber-950/30 text-amber-100'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-xs font-extrabold truncate">{t.duetTurnsLeft(duetTurnsLeft)}</span>
+            </div>
+            <span className="text-base font-black tabular-nums">{duetTurnsLeft}</span>
+          </div>
+        </div>
+      ) : (
+        <div className={`grid gap-1.5 px-1 ${room.turnOrder.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {room.turnOrder.map((teamId) => {
+            const v = ROLE_VISUALS[teamId];
+            const remaining = room.remainingCounts[teamId] ?? 0;
+            const isEliminated = room.eliminatedTeams.includes(teamId);
+            const isActive = !isFinished && activeTeam === teamId;
+            const isWinner = isFinished && room.outcome?.winners.includes(teamId);
+            const members = room.players.filter((p) => p.team === teamId);
 
-          return (
-            <button
-              key={teamId}
-              type="button"
-              onClick={() => setRolePickerOpen(true)}
-              className={`text-left flex flex-col gap-1 rounded-xl border px-2.5 py-1.5 transition ${
-                isEliminated
-                  ? 'bg-zinc-950/80 border-zinc-800 text-zinc-500 line-through opacity-70'
-                  : isActive || isWinner
-                    ? `${v.bannerBg} ${v.bannerBorder} ring-2 ${v.ringClass} text-white shadow-lg`
-                    : 'bg-slate-900/80 border-slate-800 text-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md ${v.badgeBg} ${v.badgeText} shrink-0`}>
-                    {isEliminated ? <Skull className="w-3 h-3" /> : <RoleIcon role={teamId} className="w-3 h-3" />}
-                  </span>
-                  <span className="text-[11px] sm:text-xs font-extrabold truncate">
-                    {teamId === 'red' ? t.teamRed : teamId === 'blue' ? t.teamBlue : t.teamGreen}
-                  </span>
-                </div>
-                <span className="text-base sm:text-lg font-black tabular-nums leading-none">
-                  {remaining}
-                </span>
-              </div>
-
-              {/* Lista compacta de membros com ícone de Espião / inicial */}
-              {members.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {members.slice(0, 5).map((m) => (
-                    <span
-                      key={m.id}
-                      className="inline-flex items-center gap-0.5 rounded bg-black/30 px-1 py-0.2 text-[9px] font-semibold text-slate-200 max-w-[74px] truncate"
-                    >
-                      {m.role === 'spymaster' ? (
-                        <Eye className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      )}
-                      <span className="truncate">{m.name}</span>
+            return (
+              <button
+                key={teamId}
+                type="button"
+                onClick={() => setRolePickerOpen(true)}
+                className={`text-left flex flex-col gap-1 rounded-xl border px-2.5 py-1.5 transition ${
+                  isEliminated
+                    ? 'bg-zinc-950/80 border-zinc-800 text-zinc-500 line-through opacity-70'
+                    : isActive || isWinner
+                      ? `${v.bannerBg} ${v.bannerBorder} ring-2 ${v.ringClass} text-white shadow-lg`
+                      : 'bg-slate-900/80 border-slate-800 text-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md ${v.badgeBg} ${v.badgeText} shrink-0`}>
+                      {isEliminated ? <Skull className="w-3 h-3" /> : <RoleIcon role={teamId} className="w-3 h-3" />}
                     </span>
-                  ))}
-                  {members.length > 5 && (
-                    <span className="text-[9px] text-slate-400">+{members.length - 5}</span>
-                  )}
+                    <span className="text-[11px] sm:text-xs font-extrabold truncate">
+                      {teamId === 'red' ? t.teamRed : teamId === 'blue' ? t.teamBlue : t.teamGreen}
+                    </span>
+                  </div>
+                  <span className="text-base sm:text-lg font-black tabular-nums leading-none">
+                    {remaining}
+                  </span>
                 </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
+
+                {/* Lista compacta de membros com ícone de Espião / inicial */}
+                {members.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {members.slice(0, 5).map((m) => (
+                      <span
+                        key={m.id}
+                        className="inline-flex items-center gap-0.5 rounded bg-black/30 px-1 py-0.2 text-[9px] font-semibold text-slate-200 max-w-[74px] truncate"
+                      >
+                        {m.role === 'spymaster' ? (
+                          <Eye className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                        )}
+                        <span className="truncate">{m.name}</span>
+                      </span>
+                    ))}
+                    {members.length > 5 && (
+                      <span className="text-[9px] text-slate-400">+{members.length - 5}</span>
+                    )}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Banner de Turno ou Fim de Jogo */}
       {isFinished && room.outcome ? (
@@ -769,14 +836,43 @@ export function GameBoardScreen({
             )}
           </div>
 
-          <MatchRanking
-            room={room}
-            currentPlayerId={me.id}
-            isHost={isHost}
-            busy={busy}
-            t={t}
-            onResetScoreboard={onResetScoreboard}
-          />
+          {isDuet ? (
+            room.duetFullMaps && (
+              <div className="mx-1 flex items-center justify-center gap-2 rounded-xl bg-slate-900 border border-slate-800 p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDuetViewEndMap('A')}
+                  className={`flex-1 rounded-lg py-1.5 text-xs font-black transition ${
+                    duetViewEndMap === 'A'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t.duetMapA}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDuetViewEndMap('B')}
+                  className={`flex-1 rounded-lg py-1.5 text-xs font-black transition ${
+                    duetViewEndMap === 'B'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t.duetMapB}
+                </button>
+              </div>
+            )
+          ) : (
+            <MatchRanking
+              room={room}
+              currentPlayerId={me.id}
+              isHost={isHost}
+              busy={busy}
+              t={t}
+              onResetScoreboard={onResetScoreboard}
+            />
+          )}
         </>
       ) : (
         <div className={`mx-1 rounded-xl border px-3 py-2 transition-colors duration-300 ${activeVisual.bannerBg} ${activeVisual.bannerBorder}`}>
@@ -784,9 +880,19 @@ export function GameBoardScreen({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white min-w-0">
-                  <RoleIcon role={activeTeam} className="w-4 h-4 shrink-0" />
+                  {isDuet ? (
+                    <Handshake className="w-4 h-4 text-emerald-300 shrink-0" />
+                  ) : (
+                    <RoleIcon role={activeTeam} className="w-4 h-4 shrink-0" />
+                  )}
                   <span className="truncate">
-                    {isMySpymasterTurn ? t.yourTurnSpy : t.turnOfSpy(getTeamName(activeTeam))}
+                    {isDuet
+                      ? isMySpymasterTurn
+                        ? t.duetYourTurnClue
+                        : t.duetPartnerTurnClue(duetPartner?.name ?? '...')
+                      : isMySpymasterTurn
+                        ? t.yourTurnSpy
+                        : t.turnOfSpy(getTeamName(activeTeam))}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -802,7 +908,7 @@ export function GameBoardScreen({
                       {formatTimer(secondsLeft)}
                     </span>
                   )}
-                  {isSpymaster && (
+                  {(isDuet || isSpymaster) && (
                     <span className="rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
                       {t.mapActive}
                     </span>
@@ -873,7 +979,13 @@ export function GameBoardScreen({
                 </span>
                 <div className="text-[11px] sm:text-xs text-slate-200 leading-tight">
                   <div className="font-bold">
-                    {isMyOperativeTurn ? t.tapToMarkConfirm : `${t.operatives} (${getTeamName(activeTeam)})`}
+                    {isDuet
+                      ? isMyOperativeTurn
+                        ? t.duetYourTurnGuess
+                        : t.duetPartnerTurnGuess(duetPartner?.name ?? '...')
+                      : isMyOperativeTurn
+                        ? t.tapToMarkConfirm
+                        : `${t.operatives} (${getTeamName(activeTeam)})`}
                   </div>
                   <div className="text-slate-300/80">
                     {t.guesses}{' '}
@@ -1030,32 +1142,43 @@ export function GameBoardScreen({
                 : 'grid-cols-5 gap-1.5 sm:gap-2'
           }`}
         >
-          {room.words.map((word, idx) => (
-            <BoardCard
-              key={`${room.roundNumber}-${idx}`}
-              word={resolveCardWord(word, uiLanguage)}
-              index={idx}
-              gridDim={gridDim}
-              isZoomed={isZoomed}
-              isSpymaster={isSpymaster}
-              isFinished={isFinished}
-              secretRole={effectiveKeyMap ? effectiveKeyMap[idx] ?? null : null}
-              revealed={room.revealed[String(idx)]}
-              markedBy={marksByCard[idx] ?? []}
-              hiddenBetMarkers={hiddenBetMarkersByCard[idx] ?? []}
-              isDraftHiddenBet={draftHiddenBet.includes(idx)}
-              justRevealedAnim={cardAnims[idx] ?? null}
-              canGuess={isMyOperativeTurn && !busy}
-              canHiddenBet={canPlaceHiddenBet && !busy}
-              isMyMark={myMarkedCard === idx}
-              onSelect={(cardIdx) => void handleCardTap(cardIdx)}
-            />
-          ))}
+          {room.words.map((word, idx) => {
+            const neutralSides = isDuet ? room.duetNeutralMarks?.[String(idx)] ?? [] : [];
+            const alreadyNeutralForCurrentClue = isDuet && neutralSides.includes(duetActiveClueSide);
+            return (
+              <BoardCard
+                key={`${room.roundNumber}-${idx}`}
+                word={resolveCardWord(word, uiLanguage)}
+                index={idx}
+                gridDim={gridDim}
+                isZoomed={isZoomed}
+                isSpymaster={isDuet || isSpymaster}
+                isFinished={isFinished}
+                secretRole={effectiveKeyMap ? effectiveKeyMap[idx] ?? null : null}
+                revealed={room.revealed[String(idx)]}
+                duetNeutralSides={neutralSides}
+                markedBy={marksByCard[idx] ?? []}
+                hiddenBetMarkers={hiddenBetMarkersByCard[idx] ?? []}
+                isDraftHiddenBet={draftHiddenBet.includes(idx)}
+                justRevealedAnim={cardAnims[idx] ?? null}
+                canGuess={isMyOperativeTurn && !busy && !alreadyNeutralForCurrentClue}
+                canHiddenBet={canPlaceHiddenBet && !busy}
+                isMyMark={myMarkedCard === idx}
+                onSelect={(cardIdx) => void handleCardTap(cardIdx)}
+              />
+            );
+          })}
         </div>
       </main>
 
       <footer className="flex items-center justify-between px-1 text-[10px] sm:text-xs text-slate-400">
-        <span>{isSpymaster ? t.spymasterView : t.operativeView}</span>
+        <span>
+          {isDuet
+            ? t.duetMapViewHint(me.duetSide ?? 'A')
+            : isSpymaster
+              ? t.spymasterView
+              : t.operativeView}
+        </span>
         {gridDim === 6 && !isZoomed && (
           <button
             type="button"
@@ -1066,6 +1189,12 @@ export function GameBoardScreen({
           </button>
         )}
       </footer>
+
+      <HowToPlayModal
+        open={howToPlayOpen}
+        t={t}
+        onClose={() => setHowToPlayOpen(false)}
+      />
 
       <ClueHistoryModal
         open={historyOpen}

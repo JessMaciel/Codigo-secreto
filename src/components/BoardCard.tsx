@@ -1,6 +1,6 @@
 import { Check, Lock, Target } from 'lucide-react';
 import { ROLE_VISUALS } from '../game/theme';
-import type { CardRole, PlayerPresence, RevealedCard } from '../types/game';
+import type { CardRole, DuetSide, PlayerPresence, RevealedCard } from '../types/game';
 import { RoleIcon } from './RoleIcon';
 
 export interface HiddenBetMarker {
@@ -16,7 +16,7 @@ interface BoardCardProps {
   isZoomed: boolean;
   isSpymaster: boolean;
   isFinished: boolean;
-  /** Somente preenchido para Espião Mestre ou após o fim da partida. */
+  /** Somente preenchido para Espião Mestre, Modo Dupla (próprio mapa) ou após o fim da partida. */
   secretRole: CardRole | null;
   revealed: RevealedCard | undefined;
   /** Jogadores que marcaram esta carta em tempo real (equipe da vez). */
@@ -25,6 +25,8 @@ interface BoardCardProps {
   hiddenBetMarkers: HiddenBetMarker[];
   /** Se o jogador atual está selecionando esta carta como rascunho de aposta escondida. */
   isDraftHiddenBet: boolean;
+  /** Modo Dupla: lados onde a carta foi testada e era neutra (ex: ['A'] ou ['A','B']). */
+  duetNeutralSides?: DuetSide[];
   /** Animação recém-revelada (flip ou shake). */
   justRevealedAnim: 'flip' | 'shake' | null;
   canGuess: boolean;
@@ -68,6 +70,7 @@ export function BoardCard({
   markedBy,
   hiddenBetMarkers,
   isDraftHiddenBet,
+  duetNeutralSides = [],
   justRevealedAnim,
   canGuess,
   canHiddenBet,
@@ -176,6 +179,21 @@ export function BoardCard({
       >
         {word}
       </span>
+
+      {/* Marcadores discretos de erro neutro no Modo Dupla (não bloqueia a carta!) */}
+      {!isRevealed && duetNeutralSides.length > 0 && (
+        <div className="mt-0.5 flex items-center justify-center gap-0.5">
+          {duetNeutralSides.map((side) => (
+            <span
+              key={side}
+              className="rounded-full bg-amber-300/90 text-amber-950 px-1 text-[7.5px] sm:text-[9px] font-black leading-tight"
+              title={`Neutral (${side})`}
+            >
+              ×{side}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Badges ao vivo de aposta escondida (somente mesma equipe operativa) */}
       {!isRevealed && hiddenBetMarkers.length > 0 && (

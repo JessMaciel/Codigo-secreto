@@ -3,6 +3,8 @@ import type {
   CardRole,
   Clue,
   ClueCount,
+  DuetCardRole,
+  DuetSide,
   GameActionEvent,
   GameMode,
   GameOutcome,
@@ -44,6 +46,7 @@ export function shuffleArray<T>(items: readonly T[]): T[] {
 }
 
 export function getTeamsForMode(mode: GameMode): TeamId[] {
+  if (mode === 'duet') return ['green'];
   return mode === '3teams' ? ['red', 'blue', 'green'] : ['red', 'blue'];
 }
 
@@ -53,6 +56,52 @@ export function getBoardSize(mode: GameMode): number {
 
 export function getGridDimension(mode: GameMode): 5 | 6 {
   return mode === '3teams' ? 6 : 5;
+}
+
+export interface GeneratedDuetRound {
+  words: string[];
+  sideA: DuetCardRole[];
+  sideB: DuetCardRole[];
+}
+
+/**
+ * Gera os 2 mapas secretos do Modo Dupla (Codenames: Duet) com a distribuição exata:
+ * - 3x (green, green)
+ * - 5x (green, neutral)
+ * - 5x (neutral, green)
+ * - 1x (green, assassin)
+ * - 1x (assassin, green)
+ * - 1x (assassin, assassin)
+ * - 1x (assassin, neutral)
+ * - 1x (neutral, assassin)
+ * - 7x (neutral, neutral)
+ * Total: 25 cartas; cada lado vê 9 verdes, 3 assassinos e 13 neutras (15 verdes únicas).
+ */
+export function generateDuetRound(): GeneratedDuetRound {
+  const uniquePool = Array.from(new Set(getMultilingualWordIds()));
+  if (uniquePool.length < 25) {
+    throw new Error('Banco de palavras insuficiente para o Modo Dupla.');
+  }
+
+  const words = shuffleArray(uniquePool).slice(0, 25);
+  const pairs: [DuetCardRole, DuetCardRole][] = [
+    ...Array<[DuetCardRole, DuetCardRole]>(3).fill(['green', 'green']),
+    ...Array<[DuetCardRole, DuetCardRole]>(5).fill(['green', 'neutral']),
+    ...Array<[DuetCardRole, DuetCardRole]>(5).fill(['neutral', 'green']),
+    ['green', 'assassin'],
+    ['assassin', 'green'],
+    ['assassin', 'assassin'],
+    ['assassin', 'neutral'],
+    ['neutral', 'assassin'],
+    ...Array<[DuetCardRole, DuetCardRole]>(7).fill(['neutral', 'neutral']),
+  ];
+
+  const shuffled = shuffleArray(pairs);
+  return {
+    words,
+    sideA: shuffled.map((p) => p[0]),
+    sideB: shuffled.map((p) => p[1]),
+  };
 }
 
 export interface GeneratedRound {
@@ -223,8 +272,15 @@ export function applySubmitClue(
   }
 
   const player = room.players.find((p) => p.id === playerId);
-  const activeTeam = getActiveTeam(room);
-  if (!player || player.role !== 'spymaster' || player.team !== activeTeam) {
+  const isDuet = room.settings.mode === 'duet';
+  const activeTeam: TeamId = isDuet ? 'green' : getActiveTeam(room);
+
+  if (isDuet) {
+    const activeSide = room.duetActiveClueSide ?? 'A';
+    if (!player || player.duetSide !== activeSide) {
+      throw new Error('Apenas o jogador da vez pode enviar uma dica no Modo Dupla.');
+    }
+  } else if (!player || player.role !== 'spymaster' || player.team !== activeTeam) {
     throw new Error('Apenas o Espião Mestre da equipe da vez pode enviar uma dica.');
   }
 
@@ -273,12 +329,70 @@ export function applySubmitClue(
   };
 }
 
-export function applyEndTurn(room: PublicRoomState, playerId: string): PublicRoomState {
+export function applyEndTurn(
+  room: PublicRoomState,
+  playerId: string,
+  duetMaps?: { sideA: DuetCardRole[]; sideB: DuetCardRole[] },
+): PublicRoomState {
   if (room.status !== 'playing' || room.phase !== 'operative') {
     throw new Error('Só é possível encerrar o turno durante a fase dos Operativos.');
   }
 
   const player = room.players.find((p) => p.id === playerId);
+  const now = new Date().toISOString();
+
+  if (room.settings.mode === 'duet') {
+    const clueSide = room.duetActiveClueSide ?? 'A';
+    const guessSide: DuetSide = clueSide === 'A' ? 'B' : 'A';
+    if (!player || player.duetSide !== guessSide) {
+      throw new Error('Apenas o parceiro que está adivinhando pode encerrar o turno.');
+    }
+
+    const nextTurns = Math.max(0, (room.duetTurnsRemaining ?? 1) - 1);
+    const nextTurnNumber = (room.turnNumber ?? 0) + 1;
+    const action: GameActionEvent = {
+      id: generateId(),
+      type: 'turn_ended',
+      actorName: player.name,
+      actorTeam: 'green',
+      nextTeam: 'green',
+      createdAt: now,
+    };
+
+    if (nextTurns <= 0) {
+      return {
+        ...room,
+        status: 'finished',
+        duetTurnsRemaining: 0,
+        currentClue: null,
+        guessesRemaining: null,
+        turnEndsAt: null,
+        lastAction: action,
+        outcome: {
+          winners: [],
+          reason: 'duet_out_of_turns',
+          summary: 'Os turnos acabaram! A dupla não conseguiu encontrar todas as 15 palavras a tempo.',
+        },
+        duetFullMaps: duetMaps ?? room.duetFullMaps ?? null,
+        updatedAt: now,
+      };
+    }
+
+    return {
+      ...room,
+      duetActiveClueSide: guessSide,
+      duetTurnsRemaining: nextTurns,
+      turnNumber: nextTurnNumber,
+      phase: 'spymaster',
+      currentClue: null,
+      guessesRemaining: null,
+      turnCardsRevealedCount: 0,
+      turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+      lastAction: action,
+      updatedAt: now,
+    };
+  }
+
   const activeTeam = getActiveTeam(room);
   if (!player || player.role !== 'operative' || player.team !== activeTeam) {
     throw new Error('Apenas um Operativo da equipe da vez pode encerrar o turno.');
@@ -287,7 +401,6 @@ export function applyEndTurn(room: PublicRoomState, playerId: string): PublicRoo
   const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
   const nextTeam = room.turnOrder[nextIndex] ?? activeTeam;
   const nextTurnNumber = (room.turnNumber ?? 0) + 1;
-  const now = new Date().toISOString();
 
   const lastAction: GameActionEvent = {
     id: generateId(),
@@ -312,6 +425,212 @@ export function applyEndTurn(room: PublicRoomState, playerId: string): PublicRoo
   };
 }
 
+export function applyDuetRevealCard(
+  room: PublicRoomState,
+  duetMaps: { sideA: DuetCardRole[]; sideB: DuetCardRole[] },
+  playerId: string,
+  cardIndex: number,
+): PublicRoomState {
+  if (room.settings.mode !== 'duet' || room.status !== 'playing' || room.phase !== 'operative') {
+    throw new Error('Aguarde a dica do parceiro antes de tocar nas cartas.');
+  }
+
+  const clueSide: DuetSide = room.duetActiveClueSide ?? 'A';
+  const guessSide: DuetSide = clueSide === 'A' ? 'B' : 'A';
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player || player.duetSide !== guessSide) {
+    throw new Error('Apenas o parceiro que está adivinhando pode tocar nas cartas.');
+  }
+
+  const activeMap = clueSide === 'A' ? duetMaps.sideA : duetMaps.sideB;
+  if (cardIndex < 0 || cardIndex >= room.words.length || cardIndex >= activeMap.length) {
+    throw new Error('Carta inválida.');
+  }
+
+  const key = String(cardIndex);
+  if (room.revealed[key]) {
+    throw new Error('Esta carta já foi encontrada.');
+  }
+
+  const existingNeutralSides = room.duetNeutralMarks?.[key] ?? [];
+  if (existingNeutralSides.includes(clueSide)) {
+    throw new Error('Esta carta já foi testada como neutra nesta dica.');
+  }
+
+  const cardRole = activeMap[cardIndex];
+  const now = new Date().toISOString();
+  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
+  const cardAction: GameActionEvent = {
+    id: generateId(),
+    type: 'card_revealed',
+    actorName: player.name,
+    actorTeam: 'green',
+    word: room.words[cardIndex],
+    cardRole,
+    createdAt: now,
+  };
+
+  // 1) Assassino -> derrota imediata + revela os 2 mapas
+  if (cardRole === 'assassin') {
+    const revealed = {
+      ...room.revealed,
+      [key]: {
+        index: cardIndex,
+        role: 'assassin' as CardRole,
+        revealedBy: player.name,
+        revealedById: player.id,
+        revealedByTeam: 'green' as TeamId,
+        revealedAt: now,
+      },
+    };
+    return {
+      ...room,
+      status: 'finished',
+      revealed,
+      currentClue: null,
+      guessesRemaining: null,
+      turnEndsAt: null,
+      lastAction: cardAction,
+      outcome: {
+        winners: [],
+        reason: 'assassin_elimination',
+        summary: `${player.name} revelou um Assassino! Fim de jogo para a dupla.`,
+      },
+      duetFullMaps: duetMaps,
+      updatedAt: now,
+    };
+  }
+
+  // 2) Verde -> encontrada (+1 rumo às 15)
+  if (cardRole === 'green') {
+    const revealed = {
+      ...room.revealed,
+      [key]: {
+        index: cardIndex,
+        role: 'green' as CardRole,
+        revealedBy: player.name,
+        revealedById: player.id,
+        revealedByTeam: 'green' as TeamId,
+        revealedAt: now,
+      },
+    };
+    const nextWordsRemaining = Math.max(0, (room.duetWordsRemaining ?? 15) - 1);
+
+    if (nextWordsRemaining === 0) {
+      return {
+        ...room,
+        status: 'finished',
+        revealed,
+        duetWordsRemaining: 0,
+        currentClue: null,
+        guessesRemaining: null,
+        turnEndsAt: null,
+        lastAction: cardAction,
+        outcome: {
+          winners: ['green'],
+          reason: 'all_words_found',
+          summary: 'Parabéns! A dupla encontrou todas as 15 palavras!',
+        },
+        duetFullMaps: duetMaps,
+        updatedAt: now,
+      };
+    }
+
+    const nextGuesses = room.guessesRemaining === null ? null : room.guessesRemaining - 1;
+    if (nextGuesses !== null && nextGuesses <= 0) {
+      const nextTurns = Math.max(0, (room.duetTurnsRemaining ?? 1) - 1);
+      if (nextTurns <= 0) {
+        return {
+          ...room,
+          status: 'finished',
+          revealed,
+          duetWordsRemaining: nextWordsRemaining,
+          duetTurnsRemaining: 0,
+          currentClue: null,
+          guessesRemaining: null,
+          turnEndsAt: null,
+          lastAction: cardAction,
+          outcome: {
+            winners: [],
+            reason: 'duet_out_of_turns',
+            summary: 'Os turnos acabaram! A dupla não conseguiu encontrar todas as 15 palavras a tempo.',
+          },
+          duetFullMaps: duetMaps,
+          updatedAt: now,
+        };
+      }
+
+      return {
+        ...room,
+        revealed,
+        duetWordsRemaining: nextWordsRemaining,
+        duetTurnsRemaining: nextTurns,
+        duetActiveClueSide: guessSide,
+        turnNumber: nextTurnNumber,
+        phase: 'spymaster',
+        currentClue: null,
+        guessesRemaining: null,
+        turnCardsRevealedCount: 0,
+        turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+        lastAction: cardAction,
+        updatedAt: now,
+      };
+    }
+
+    return {
+      ...room,
+      revealed,
+      duetWordsRemaining: nextWordsRemaining,
+      guessesRemaining: nextGuesses,
+      turnCardsRevealedCount: (room.turnCardsRevealedCount ?? 0) + 1,
+      lastAction: cardAction,
+      updatedAt: now,
+    };
+  }
+
+  // 3) Neutra no mapa de quem deu a dica -> marca erro discreto desse lado (não bloqueia a carta!), consome 1 turno e passa a vez
+  const nextMarks = {
+    ...(room.duetNeutralMarks ?? {}),
+    [key]: [...existingNeutralSides, clueSide],
+  };
+  const nextTurns = Math.max(0, (room.duetTurnsRemaining ?? 1) - 1);
+
+  if (nextTurns <= 0) {
+    return {
+      ...room,
+      status: 'finished',
+      duetNeutralMarks: nextMarks,
+      duetTurnsRemaining: 0,
+      currentClue: null,
+      guessesRemaining: null,
+      turnEndsAt: null,
+      lastAction: cardAction,
+      outcome: {
+        winners: [],
+        reason: 'duet_out_of_turns',
+        summary: 'Os turnos acabaram! A dupla não conseguiu encontrar todas as 15 palavras a tempo.',
+      },
+      duetFullMaps: duetMaps,
+      updatedAt: now,
+    };
+  }
+
+  return {
+    ...room,
+    duetNeutralMarks: nextMarks,
+    duetTurnsRemaining: nextTurns,
+    duetActiveClueSide: guessSide,
+    turnNumber: nextTurnNumber,
+    phase: 'spymaster',
+    currentClue: null,
+    guessesRemaining: null,
+    turnCardsRevealedCount: 0,
+    turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+    lastAction: cardAction,
+    updatedAt: now,
+  };
+}
+
 /**
  * Passa a vez automaticamente quando o timer expira (idempotente: valida `expectedTurnEndsAt`).
  */
@@ -319,6 +638,7 @@ export function applyTimeoutTurn(
   room: PublicRoomState,
   expectedTurnEndsAt: string,
   nowMs = Date.now(),
+  duetMaps?: { sideA: DuetCardRole[]; sideB: DuetCardRole[] },
 ): PublicRoomState {
   if (room.status !== 'playing') return room;
   if (!room.turnEndsAt || room.turnEndsAt !== expectedTurnEndsAt) {
@@ -329,11 +649,59 @@ export function applyTimeoutTurn(
     return room;
   }
 
+  const now = new Date(nowMs).toISOString();
+  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
+
+  if (room.settings.mode === 'duet') {
+    const clueSide: DuetSide = room.duetActiveClueSide ?? 'A';
+    const nextSide: DuetSide = clueSide === 'A' ? 'B' : 'A';
+    const nextTurns = Math.max(0, (room.duetTurnsRemaining ?? 1) - 1);
+    const action: GameActionEvent = {
+      id: generateId(),
+      type: 'turn_timeout',
+      actorName: '',
+      actorTeam: 'green',
+      nextTeam: 'green',
+      createdAt: now,
+    };
+
+    if (nextTurns <= 0) {
+      return {
+        ...room,
+        status: 'finished',
+        duetTurnsRemaining: 0,
+        currentClue: null,
+        guessesRemaining: null,
+        turnEndsAt: null,
+        lastAction: action,
+        outcome: {
+          winners: [],
+          reason: 'duet_out_of_turns',
+          summary: 'Tempo esgotado no último turno! A dupla não completou as 15 palavras.',
+        },
+        duetFullMaps: duetMaps ?? room.duetFullMaps ?? null,
+        updatedAt: now,
+      };
+    }
+
+    return {
+      ...room,
+      duetActiveClueSide: nextSide,
+      duetTurnsRemaining: nextTurns,
+      turnNumber: nextTurnNumber,
+      phase: 'spymaster',
+      currentClue: null,
+      guessesRemaining: null,
+      turnCardsRevealedCount: 0,
+      turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber, nowMs),
+      lastAction: action,
+      updatedAt: now,
+    };
+  }
+
   const activeTeam = getActiveTeam(room);
   const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
   const nextTeam = room.turnOrder[nextIndex] ?? activeTeam;
-  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
-  const now = new Date(nowMs).toISOString();
 
   const lastAction: GameActionEvent = {
     id: generateId(),
@@ -729,6 +1097,61 @@ export function createInitialRoomState(
     roundNumber: 0,
     updatedAt: new Date().toISOString(),
   };
+}
+
+export function startNewDuetRoundState(
+  room: PublicRoomState,
+  newSettings?: RoomSettings,
+): { publicState: PublicRoomState; sideA: DuetCardRole[]; sideB: DuetCardRole[] } {
+  const settings: RoomSettings = {
+    ...(newSettings ?? room.settings),
+    mode: 'duet',
+  };
+  const { words, sideA, sideB } = generateDuetRound();
+  const nextStarter: DuetSide = room.duetStarterSide === 'A' ? 'B' : 'A';
+  const maxTurns = settings.duetMaxTurns ?? 9;
+
+  // Garante que os 2 primeiros jogadores tenham lados A e B
+  const players = room.players.map((p, idx) => ({
+    ...p,
+    team: 'green' as TeamId,
+    role: null,
+    duetSide: p.duetSide ?? (idx === 0 ? 'A' : idx === 1 ? 'B' : null),
+  }));
+
+  const publicState: PublicRoomState = {
+    ...room,
+    status: 'playing',
+    settings,
+    players,
+    words,
+    revealed: {},
+    turnOrder: ['green'],
+    currentTurnIndex: 0,
+    eliminatedTeams: [],
+    phase: 'spymaster',
+    currentClue: null,
+    guessesRemaining: null,
+    turnCardsRevealedCount: 0,
+    hiddenBets: [],
+    turnNumber: 0,
+    turnEndsAt: computeTurnEndsAt(settings.timerPreset, 'spymaster', 0),
+    lastAction: null,
+    clueHistory: [],
+    remainingCounts: { green: 15 },
+    outcome: null,
+    fullKeyMap: null,
+    duetActiveClueSide: nextStarter,
+    duetStarterSide: nextStarter,
+    duetTurnsRemaining: maxTurns,
+    duetWordsRemaining: 15,
+    duetNeutralMarks: {},
+    duetFullMaps: null,
+    roundNumber: room.roundNumber + 1,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return { publicState, sideA, sideB };
 }
 
 export function startNewRoundState(

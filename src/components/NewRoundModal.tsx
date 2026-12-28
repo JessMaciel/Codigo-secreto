@@ -26,6 +26,7 @@ export function NewRoundModal({
 }: NewRoundModalProps) {
   const [settings, setSettings] = useState<RoomSettings>(currentSettings);
   const [roundMode, setRoundMode] = useState<NewRoundMode>('same_teams');
+  const isDuet = settings.mode === 'duet';
 
   if (!open) return null;
 
@@ -54,6 +55,36 @@ export function NewRoundModal({
         </div>
 
         <div className="overflow-y-auto p-4 space-y-3.5">
+          {isDuet ? (
+            <>
+              <div className="rounded-xl bg-emerald-950/40 border border-emerald-500/45 p-3 space-y-1">
+                <div className="text-sm font-bold text-emerald-200">{t.duetNewRoundSamePair}</div>
+                <p className="text-xs text-emerald-100/80">{t.duetNewRoundSamePairDesc}</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {t.duetTurnsLabel}
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([9, 11] as const).map((turns) => (
+                    <button
+                      key={turns}
+                      type="button"
+                      onClick={() => setSettings((s) => ({ ...s, duetMaxTurns: turns }))}
+                      className={`rounded-lg border py-2 text-xs font-bold ${
+                        (settings.duetMaxTurns ?? 9) === turns
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {turns === 9 ? t.duetTurns9 : t.duetTurns11}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
           {/* 3 opções de formação de equipes/papéis */}
           <div className="space-y-1.5">
             <button
@@ -137,6 +168,8 @@ export function NewRoundModal({
               </button>
             </div>
           </div>
+            </>
+          )}
 
           {/* Timer por turno */}
           <div className="space-y-1.5">

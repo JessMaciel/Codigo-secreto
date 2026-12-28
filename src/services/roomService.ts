@@ -1,5 +1,6 @@
 import {
   createInitialRoomState,
+  generateDuetRound,
   generateRoomCode,
   generateRound,
   rotateSpymastersInTeams,
@@ -45,7 +46,11 @@ export const roomService = {
     // Tenta até 5 códigos únicos curtos de 4 caracteres
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = generateRoomCode(4);
-      const initialState = createInitialRoomState(code, { ...player, isHost: true }, settings);
+      const hostPlayer: Player =
+        settings.mode === 'duet'
+          ? { ...player, isHost: true, team: 'green', role: null, duetSide: 'A' }
+          : { ...player, isHost: true };
+      const initialState = createInitialRoomState(code, hostPlayer, settings);
 
       const { data, error } = await supabase.rpc('create_room', {
         p_code: code,
@@ -180,8 +185,9 @@ export const roomService = {
       return localRoomBackend.startGame(code, hostId, settings);
     }
 
-    // Sorteia apenas as palavras públicas no cliente; o mapa secreto é gerado 100% no Postgres!
-    const { words } = generateRound(settings);
+    // Sorteia apenas as palavras públicas no cliente; o mapa secreto (ou mapas A/B do Dupla) é gerado 100% no Postgres!
+    const words =
+      settings.mode === 'duet' ? generateDuetRound().words : generateRound(settings).words;
     const { data, error } = await supabase.rpc('start_game', {
       p_code: code,
       p_host_id: hostId,

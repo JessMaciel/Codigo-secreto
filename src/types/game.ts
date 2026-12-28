@@ -1,4 +1,8 @@
-export type GameMode = '2teams' | '3teams';
+export type GameMode = '2teams' | '3teams' | 'duet';
+
+export type DuetSide = 'A' | 'B';
+
+export type DuetCardRole = 'green' | 'neutral' | 'assassin';
 
 export type WordLanguage = 'pt' | 'en' | 'fr';
 
@@ -28,6 +32,8 @@ export interface RoomSettings {
   teamPlayerLimit?: number | null;
   /** Preset do timer por turno ('off' | 'fast' | 'normal'; padrão: 'normal'). */
   timerPreset?: TimerPreset;
+  /** Limite de turnos no Modo Dupla (9 = padrão, 11 = modo tranquilo). */
+  duetMaxTurns?: 9 | 11;
 }
 
 export type GameActionType =
@@ -64,6 +70,8 @@ export interface Player {
   name: string;
   team: TeamId | null;
   role: PlayerRole | null;
+  /** Lado no Modo Dupla ('A' ou 'B'). */
+  duetSide?: DuetSide | null;
   isHost: boolean;
   joinedAt: string;
 }
@@ -128,7 +136,8 @@ export interface PlayerScoreEntry {
 export type GameEndReason =
   | 'all_words_found'
   | 'assassin_elimination'
-  | 'assassin_sudden_death';
+  | 'assassin_sudden_death'
+  | 'duet_out_of_turns';
 
 export interface GameOutcome {
   /** Equipes vencedoras (normalmente 1; pode haver empate em morte súbita no modo 3 equipes). */
@@ -180,6 +189,18 @@ export interface PublicRoomState {
   turnEndsAt?: string | null;
   /** Última ação da partida para feed visual sincronizado em tempo real. */
   lastAction?: GameActionEvent | null;
+  /** Modo Dupla: qual lado está dando a dica no turno atual ('A' ou 'B'). */
+  duetActiveClueSide?: DuetSide;
+  /** Modo Dupla: lado que começou a rodada atual (para inverter na próxima). */
+  duetStarterSide?: DuetSide;
+  /** Modo Dupla: turnos restantes (começa em 9 ou 11). */
+  duetTurnsRemaining?: number;
+  /** Modo Dupla: palavras verdes únicas restantes (começa em 15). */
+  duetWordsRemaining?: number;
+  /** Modo Dupla: marcas discretas de erro neutro por lado (não trava a carta). */
+  duetNeutralMarks?: Record<string, DuetSide[]>;
+  /** Modo Dupla: ambos os mapas revelados apenas quando `status === 'finished'`. */
+  duetFullMaps?: { sideA: DuetCardRole[]; sideB: DuetCardRole[] } | null;
   roundNumber: number;
   updatedAt: string;
 }

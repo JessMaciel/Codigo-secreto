@@ -293,9 +293,15 @@ export function App() {
     };
   }, [isOnline, reconnectNow]);
 
-  // Mapa secreto apenas para Espião Mestre (com até 2 retries em erro transitório)
+  // Mapa secreto apenas para Espião Mestre — ou para ambos os jogadores no Modo Dupla (cada um recebe só o próprio lado)
   useEffect(() => {
-    if (!room || !me || room.status !== 'playing' || me.role !== 'spymaster') {
+    const canFetchKey =
+      room &&
+      me &&
+      room.status === 'playing' &&
+      (room.settings.mode === 'duet' ? Boolean(me.duetSide) : me.role === 'spymaster');
+
+    if (!canFetchKey) {
       setSpymasterKey(null);
       return;
     }
@@ -328,7 +334,17 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [room?.code, room?.status, room?.roundNumber, me?.id, me?.role, reconnectNonce, t.spymasterKeyFailedNotice]);
+  }, [
+    room?.code,
+    room?.status,
+    room?.roundNumber,
+    room?.settings.mode,
+    me?.id,
+    me?.role,
+    me?.duetSide,
+    reconnectNonce,
+    t.spymasterKeyFailedNotice,
+  ]);
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -450,7 +466,9 @@ export function App() {
   };
 
   const persistFinishedScoresIfNeeded = async (currentRoom: PublicRoomState) => {
-    if (currentRoom.status !== 'finished') return currentRoom;
+    if (currentRoom.status !== 'finished' || currentRoom.settings.mode === 'duet') {
+      return currentRoom;
+    }
     const accumulated = mergeScoreboards(
       currentRoom.pastRoundsScores ?? {},
       calculateMatchScores(currentRoom),

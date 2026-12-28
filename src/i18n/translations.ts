@@ -196,6 +196,46 @@ export interface Translations {
   actionCardAssassin: (actor: string, word: string) => string;
   actionTurnEnded: (actor: string, nextTeam: string) => string;
   actionTurnTimeout: (nextTeam: string) => string;
+  // Duet mode & How to Play
+  duetMode: string;
+  duetModeDesc: string;
+  duetTurnsLabel: string;
+  duetTurns9: string;
+  duetTurns11: string;
+  duetLobbyInfo: string;
+  duetSideLabel: (side: 'A' | 'B') => string;
+  duetNeedTwoPlayers: string;
+  duetRoomFull: string;
+  duetWordsLeft: (found: number) => string;
+  duetTurnsLeft: (turns: number) => string;
+  duetYourTurnClue: string;
+  duetPartnerTurnClue: (name: string) => string;
+  duetYourTurnGuess: string;
+  duetPartnerTurnGuess: (name: string) => string;
+  duetMapViewHint: (side: 'A' | 'B') => string;
+  duetNewRoundSamePair: string;
+  duetNewRoundSamePairDesc: string;
+  duetMapA: string;
+  duetMapB: string;
+  howToPlay: string;
+  htpTabSummary: string;
+  htpTabTeams: string;
+  htpTabDuet: string;
+  htpTabRules: string;
+  htpSummaryP1: string;
+  htpSummarySpy: string;
+  htpSummaryOp: string;
+  htpTeamsP1: string;
+  htpTeamsP2: string;
+  htpTeamsP3: string;
+  htpDuetP1: string;
+  htpDuetP2: string;
+  htpDuetP3: string;
+  htpRulesHit: string;
+  htpRulesNeutral: string;
+  htpRulesRival: string;
+  htpRulesAssassin: string;
+  htpRulesTimer: string;
   // Teams & roles
   teamRed: string;
   teamBlue: string;
@@ -364,6 +404,45 @@ const PT: Translations = {
   actionCardAssassin: (actor, word) => `${actor} revelou ${word} (Assassino!)`,
   actionTurnEnded: (actor, nextTeam) => `${actor} encerrou o turno • Vez da ${nextTeam}`,
   actionTurnTimeout: (nextTeam) => `Tempo esgotado! Vez passou para a ${nextTeam}`,
+  duetMode: 'Dupla (2P)',
+  duetModeDesc: 'Cooperativo 5×5 • 15 palavras em 9 turnos',
+  duetTurnsLabel: 'Limite de turnos (Dupla)',
+  duetTurns9: '9 turnos (Padrão)',
+  duetTurns11: '11 turnos (Tranquilo)',
+  duetLobbyInfo: 'Modo Cooperativo (2 jogadores): ambos jogam juntos contra o jogo, cada um vendo um mapa secreto diferente.',
+  duetSideLabel: (side) => `Mapa ${side}`,
+  duetNeedTwoPlayers: 'Aguardando o 2º jogador entrar na sala para começar o Modo Dupla.',
+  duetRoomFull: 'Sala do Modo Dupla completa (máximo 2 jogadores).',
+  duetWordsLeft: (found) => `${found}/15 encontradas`,
+  duetTurnsLeft: (turns) => `${turns} turno(s)`,
+  duetYourTurnClue: 'Sua vez! Dê uma dica olhando o seu mapa',
+  duetPartnerTurnClue: (name) => `Aguardando dica de ${name}...`,
+  duetYourTurnGuess: 'Sua vez de adivinhar! Toque 2× para revelar',
+  duetPartnerTurnGuess: (name) => `${name} está adivinhando sua dica...`,
+  duetMapViewHint: (side) => `Seu mapa secreto (${side}) • 9 verdes, 3 assassinos`,
+  duetNewRoundSamePair: 'Nova partida (mesma dupla)',
+  duetNewRoundSamePairDesc: 'Novas 25 cartas invertendo quem começa dando a dica.',
+  duetMapA: 'Mapa A',
+  duetMapB: 'Mapa B',
+  howToPlay: 'Como Jogar',
+  htpTabSummary: 'Resumo',
+  htpTabTeams: '2 e 3 Equipes',
+  htpTabDuet: 'Modo Dupla',
+  htpTabRules: 'Regras rápidas',
+  htpSummaryP1: 'Código Secreto é um jogo de associação de palavras! O objetivo é encontrar todas as palavras da sua equipe antes dos adversários (ou juntos, no Modo Dupla).',
+  htpSummarySpy: 'Espião Mestre: vê o mapa secreto de cores e envia uma dica de 1 palavra (sem espaços) + um número indicando quantas cartas se relacionam a ela.',
+  htpSummaryOp: 'Operativo: vê apenas as palavras. Toca nas cartas para marcar e confirma com 2º toque para revelar (até N + 1 palpites por turno).',
+  htpTeamsP1: '2 Equipes (5×5 = 25 cartas): 1ª equipe tem 9 palavras, 2ª tem 8, 7 neutras e 1 assassino. 3 Equipes (6×6 = 36 cartas): Vermelha, Azul e Verde (10/9/9 ou simétrico 9/9/9).',
+  htpTeamsP2: 'Sempre existe no máximo 1 Espião Mestre por equipe e quantos Operativos quiserem jogar juntos.',
+  htpTeamsP3: 'Apostas escondidas (zero spoiler): fora da sua vez, Operativos podem apostar em até N cartas da dica adversária antes da 1ª carta ser virada. Tudo só é apurado no ranking final!',
+  htpDuetP1: '2 jogadores cooperativos (5×5 = 25 cartas): cada jogador recebe um mapa secreto diferente (9 verdes, 3 assassinos e 13 neutras), somando 15 palavras verdes únicas.',
+  htpDuetP2: 'Vocês se alternam dando dicas e adivinhando em até 9 turnos (ou 11 no modo tranquilo). Encontrem as 15 palavras antes dos turnos acabarem!',
+  htpDuetP3: 'Carta neutra no mapa do parceiro marca um aviso discreto desse lado e consome 1 turno, mas NÃO bloqueia a carta (ela ainda pode ser verde no outro mapa!). Assassino encerra em derrota.',
+  htpRulesHit: 'Acerto da sua equipe: revela a carta, ganha +1 ponto e pode continuar chutando ou encerrar o turno.',
+  htpRulesNeutral: 'Carta neutra: revela a carta e encerra o turno imediatamente.',
+  htpRulesRival: 'Carta rival: revela, conta ponto/progresso para a equipe dona da carta e encerra seu turno.',
+  htpRulesAssassin: 'Assassino: elimina sua equipe imediatamente (em 2 equipes ou Dupla, encerra o jogo na hora).',
+  htpRulesTimer: 'Timer zerado: passa a vez automaticamente para a próxima equipe (e trava apostas escondidas do turno).',
   teamRed: 'Vermelha',
   teamBlue: 'Azul',
   teamGreen: 'Verde',
@@ -531,6 +610,45 @@ const EN: Translations = {
   actionCardAssassin: (actor, word) => `${actor} revealed ${word} (Assassin!)`,
   actionTurnEnded: (actor, nextTeam) => `${actor} ended turn • ${nextTeam}'s turn`,
   actionTurnTimeout: (nextTeam) => `Time's up! Turn passed to ${nextTeam}`,
+  duetMode: 'Duet (2P)',
+  duetModeDesc: 'Co-op 5×5 • 15 words in 9 turns',
+  duetTurnsLabel: 'Turn limit (Duet)',
+  duetTurns9: '9 turns (Standard)',
+  duetTurns11: '11 turns (Relaxed)',
+  duetLobbyInfo: 'Co-op Mode (2 players): work together against the game, each seeing a different secret key map.',
+  duetSideLabel: (side) => `Map ${side}`,
+  duetNeedTwoPlayers: 'Waiting for the 2nd player to join before starting Duet Mode.',
+  duetRoomFull: 'Duet Mode room is full (max 2 players).',
+  duetWordsLeft: (found) => `${found}/15 found`,
+  duetTurnsLeft: (turns) => `${turns} turn(s)`,
+  duetYourTurnClue: 'Your turn! Give a clue using your secret map',
+  duetPartnerTurnClue: (name) => `Waiting for ${name}'s clue...`,
+  duetYourTurnGuess: 'Your turn to guess! Tap twice to reveal',
+  duetPartnerTurnGuess: (name) => `${name} is guessing your clue...`,
+  duetMapViewHint: (side) => `Your secret map (${side}) • 9 green, 3 assassins`,
+  duetNewRoundSamePair: 'New match (same duo)',
+  duetNewRoundSamePairDesc: 'Deal 25 new cards and swap who gives the first clue.',
+  duetMapA: 'Map A',
+  duetMapB: 'Map B',
+  howToPlay: 'How to Play',
+  htpTabSummary: 'Summary',
+  htpTabTeams: '2 & 3 Teams',
+  htpTabDuet: 'Duet Mode',
+  htpTabRules: 'Quick Rules',
+  htpSummaryP1: 'Codenames is a word association game! Find all of your team’s secret words before the other teams (or together in Duet Mode).',
+  htpSummarySpy: 'Spymaster: sees the secret color key and gives a 1-word clue (no spaces) + a number showing how many cards relate to it.',
+  htpSummaryOp: 'Operative: sees only the words. Tap to mark cards and tap again to reveal (up to N + 1 guesses per turn).',
+  htpTeamsP1: '2 Teams (5×5 = 25 cards): 9/8 team cards, 7 neutral, 1 assassin. 3 Teams (6×6 = 36 cards): Red, Blue, and Green (10/9/9 or symmetric 9/9/9).',
+  htpTeamsP2: 'Always at most 1 Spymaster per team and as many Operatives as you want.',
+  htpTeamsP3: 'Hidden bets (zero spoiler): off-turn Operatives can lock up to N secret guesses on the opponent’s clue before the 1st card is flipped. Scored only at game end!',
+  htpDuetP1: '2-player co-op (5×5 = 25 cards): each player sees a different secret map (9 green, 3 assassins, 13 neutral), totaling 15 unique green words.',
+  htpDuetP2: 'Take turns giving clues and guessing within 9 turns (or 11 in relaxed mode). Find all 15 words before turns run out!',
+  htpDuetP3: 'A neutral guess adds a subtle mark for that side and uses 1 turn, but does NOT lock the card (it may still be green on the other map!). Hitting an assassin ends in defeat.',
+  htpRulesHit: 'Your team’s card: reveals it, scores +1 point, and lets you keep guessing or end your turn.',
+  htpRulesNeutral: 'Neutral card: reveals it and ends your turn immediately.',
+  htpRulesRival: 'Opponent’s card: reveals it, counts toward that opponent’s team, and ends your turn.',
+  htpRulesAssassin: 'Assassin: eliminates your team immediately (instant game over in 2 Teams or Duet).',
+  htpRulesTimer: 'Timer expires: automatically passes the turn to the next team (and locks open hidden bets).',
   teamRed: 'Red',
   teamBlue: 'Blue',
   teamGreen: 'Green',
@@ -698,6 +816,45 @@ const FR: Translations = {
   actionCardAssassin: (actor, word) => `${actor} a révélé ${word} (Assassin !)`,
   actionTurnEnded: (actor, nextTeam) => `${actor} a fini son tour • Tour : ${nextTeam}`,
   actionTurnTimeout: (nextTeam) => `Temps écoulé ! Tour passé à : ${nextTeam}`,
+  duetMode: 'Duo (2J)',
+  duetModeDesc: 'Coop 5×5 • 15 mots en 9 tours',
+  duetTurnsLabel: 'Limite de tours (Duo)',
+  duetTurns9: '9 tours (Standard)',
+  duetTurns11: '11 tours (Détendu)',
+  duetLobbyInfo: 'Mode Coopératif (2 joueurs) : jouez ensemble contre le jeu, chacun voyant une carte secrète différente.',
+  duetSideLabel: (side) => `Carte ${side}`,
+  duetNeedTwoPlayers: 'En attente du 2e joueur pour lancer le Mode Duo.',
+  duetRoomFull: 'Salon Mode Duo complet (max 2 joueurs).',
+  duetWordsLeft: (found) => `${found}/15 trouvés`,
+  duetTurnsLeft: (turns) => `${turns} tour(s)`,
+  duetYourTurnClue: 'À vous ! Donnez un indice selon votre carte',
+  duetPartnerTurnClue: (name) => `En attente de l’indice de ${name}...`,
+  duetYourTurnGuess: 'À vous de deviner ! Touchez 2× pour révéler',
+  duetPartnerTurnGuess: (name) => `${name} devine votre indice...`,
+  duetMapViewHint: (side) => `Votre carte secrète (${side}) • 9 verts, 3 assassins`,
+  duetNewRoundSamePair: 'Nouvelle partie (même duo)',
+  duetNewRoundSamePairDesc: '25 nouvelles cartes en inversant qui commence.',
+  duetMapA: 'Carte A',
+  duetMapB: 'Carte B',
+  howToPlay: 'Comment Jouer',
+  htpTabSummary: 'Résumé',
+  htpTabTeams: '2 & 3 Équipes',
+  htpTabDuet: 'Mode Duo',
+  htpTabRules: 'Règles rapides',
+  htpSummaryP1: 'Code Secret est un jeu d’association de mots ! Trouvez tous les mots de votre équipe avant les adversaires (ou ensemble en Mode Duo).',
+  htpSummarySpy: 'Maître-Espion : voit la grille secrète et donne un indice de 1 mot (sans espaces) + un chiffre indiquant combien de cartes y sont liées.',
+  htpSummaryOp: 'Agent : ne voit que les mots. Touchez pour marquer et retouchez pour révéler (jusqu’à N + 1 essais par tour).',
+  htpTeamsP1: '2 Équipes (5×5 = 25 cartes) : 9/8 mots, 7 neutres, 1 assassin. 3 Équipes (6×6 = 36 cartes) : Rouge, Bleue et Verte (10/9/9 ou 9/9/9).',
+  htpTeamsP2: 'Toujours au maximum 1 Maître-Espion par équipe et autant d’Agents que souhaité.',
+  htpTeamsP3: 'Paris cachés (zéro spoiler) : hors de leur tour, les Agents peuvent parier sur jusqu’à N cartes avant la 1re révélation. Calculés uniquement en fin de partie !',
+  htpDuetP1: 'Coop à 2 joueurs (5×5 = 25 cartes) : chacun voit une grille différente (9 verts, 3 assassins, 13 neutres), soit 15 mots verts uniques à trouver.',
+  htpDuetP2: 'Alternez indices et essais en 9 tours max (ou 11 en mode détendu). Trouvez les 15 mots avant la fin des tours !',
+  htpDuetP3: 'Une carte neutre ajoute un marqueur discret de ce côté et consomme 1 tour, sans bloquer la carte (elle peut être verte chez l’autre !). Un assassin fait perdre immédiatement.',
+  htpRulesHit: 'Bonne carte : révélée, +1 point, vous pouvez continuer ou finir le tour.',
+  htpRulesNeutral: 'Carte neutre : révélée et termine votre tour immédiatement.',
+  htpRulesRival: 'Carte adverse : révélée, compte pour l’équipe adverse et termine votre tour.',
+  htpRulesAssassin: 'Assassin : élimine votre équipe immédiatement (défaite directe en 2 Équipes ou Duo).',
+  htpRulesTimer: 'Chrono écoulé : passe automatiquement le tour à l’équipe suivante (et verrouille les paris).',
   teamRed: 'Rouge',
   teamBlue: 'Bleue',
   teamGreen: 'Verte',

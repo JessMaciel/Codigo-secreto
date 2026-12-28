@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MULTILINGUAL_WORDS } from '../data/multilingualWords';
 import { resolveCardWord } from '../data/wordBanks';
 import {
+  applyDuetRevealCard,
   applyEndTurn,
   applyRevealCard,
   applySubmitClue,
@@ -9,11 +10,13 @@ import {
   applyTimeoutTurn,
   calculateMatchScores,
   createInitialRoomState,
+  generateDuetRound,
   generateRound,
   getActiveTeam,
   getTimerDurationSeconds,
   mergeScoreboards,
   rotateSpymastersInTeams,
+  startNewDuetRoundState,
   startNewRoundState,
   validateClueWord,
 } from './engine';
@@ -399,5 +402,129 @@ describe('Rotação de Espião Mestre, Timer e Timeout idempotente', () => {
     // Chamada repetida com o mesmo expectedTurnEndsAt não pula 2 vezes (idempotente)
     const secondCall = applyTimeoutTurn(afterTimeout, publicState.turnEndsAt!, expiredAt + 500);
     expect(secondCall).toBe(afterTimeout);
+  });
+});
+
+describe('Modo Dupla (2 Jogadores — Cooperativo / Codenames: Duet)', () => {
+  it('gera distribuição exata de 25 cartas (9 verdes / 3 assassinos / 13 neutras por lado e 15 verdes únicas)', () => {
+    const round = generateDuetRound();
+
+    expect(round.words).toHaveLength(25);
+    expect(new Set(round.words).size).toBe(25);
+    expect(round.sideA).toHaveLength(25);
+    expect(round.sideB).toHaveLength(25);
+
+    expect(round.sideA.filter((r) => r === 'green')).toHaveLength(9);
+    expect(round.sideA.filter((r) => r === 'assassin')).toHaveLength(3);
+    expect(round.sideA.filter((r) => r === 'neutral')).toHaveLength(13);
+
+    expect(round.sideB.filter((r) => r === 'green')).toHaveLength(9);
+    expect(round.sideB.filter((r) => r === 'assassin')).toHaveLength(3);
+    expect(round.sideB.filter((r) => r === 'neutral')).toHaveLength(13);
+
+    // Verifica exatamente as 9 combinações (A, B)
+    const pairCounts: Record<string, number> = {};
+    let uniqueGreens = 0;
+    for (let i = 0; i < 25; i++) {
+      const key = `${round.sideA[i]}-${round.sideB[i]}`;
+      pairCounts[key] = (pairCounts[key] ?? 0) + 1;
+      if (round.sideA[i] === 'green' || round.sideB[i] === 'green') {
+        uniqueGreens++;
+      }
+    }
+
+    expect(uniqueGreens).toBe(15);
+    expect(pairCounts['green-green']).toBe(3);
+    expect(pairCounts['green-neutral']).toBe(5);
+    expect(pairCounts['neutral-green']).toBe(5);
+    expect(pairCounts['green-assassin']).toBe(1);
+    expect(pairCounts['assassin-green']).toBe(1);
+    expect(pairCounts['assassin-assassin']).toBe(1);
+    expect(pairCounts['assassin-neutral']).toBe(1);
+    expect(pairCounts['neutral-assassin']).toBe(1);
+    expect(pairCounts['neutral-neutral']).toBe(7);
+  });
+
+  it('permite erro neutro sem travar a carta para o outro lado, derrota no assassino/turnos e vitória em 15 verdes', () => {
+    const settings: RoomSettings = {
+      mode: 'duet',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+      duetMaxTurns: 9,
+    };
+    const playerA: Player = {
+      id: 'p-a',
+      name: 'Ana',
+      team: 'green',
+      role: 'operative',
+      duetSide: 'A',
+      isHost: true,
+      joinedAt: new Date().toISOString(),
+    };
+    const playerB: Player = {
+      id: 'p-b',
+      name: 'Beto',
+      team: 'green',
+      role: 'operative',
+      duetSide: 'B',
+      isHost: false,
+      joinedAt: new Date().toISOString(),
+    };
+
+    const lobby = {
+      ...createInitialRoomState('DU01', playerA, settings),
+      players: [playerA, playerB],
+    };
+
+    const { publicState, sideA, sideB } = startNewDuetRoundState(lobby, settings);
+    expect(publicState.duetActiveClueSide).toBe('A');
+    expect(publicState.duetTurnsRemaining).toBe(9);
+    expect(publicState.duetWordsRemaining).toBe(15);
+    expect(publicState.duetFullMaps).toBeNull();
+
+    // A dá dica -> B chuta uma carta que é neutra em A mas verde em B!
+    const neutralInAButGreenInB = sideA.findIndex((r, i) => r === 'neutral' && sideB[i] === 'green');
+    expect(neutralInAButGreenInB).toBeGreaterThanOrEqual(0);
+
+    const duetMaps = { sideA, sideB };
+    const afterClueA = applySubmitClue(publicState, 'p-a', 'teste', 2);
+    const afterNeutralMiss = applyDuetRevealCard(afterClueA, duetMaps, 'p-b', neutralInAButGreenInB);
+
+    // Carta NÃO foi revelada permanentemente; recebeu marca neutra do lado A; consumiu 1 turno e passou a vez para B
+    expect(afterNeutralMiss.revealed[String(neutralInAButGreenInB)]).toBeUndefined();
+    expect(afterNeutralMiss.duetNeutralMarks?.[String(neutralInAButGreenInB)]).toEqual(['A']);
+    expect(afterNeutralMiss.duetTurnsRemaining).toBe(8);
+    expect(afterNeutralMiss.duetActiveClueSide).toBe('B');
+
+    // Agora B dá dica e A acerta aquela MESMA carta (que é verde no mapa B!)
+    const afterClueB = applySubmitClue(afterNeutralMiss, 'p-b', 'verde', 2);
+    const afterGreenHit = applyDuetRevealCard(afterClueB, duetMaps, 'p-a', neutralInAButGreenInB);
+    expect(afterGreenHit.revealed[String(neutralInAButGreenInB)]?.role).toBe('green');
+    expect(afterGreenHit.duetWordsRemaining).toBe(14);
+    expect(afterGreenHit.status).toBe('playing');
+
+    // Se A acertar um assassino do mapa B -> derrota imediata e revela os 2 mapas
+    const assassinInB = sideB.findIndex((r) => r === 'assassin');
+    const afterAssassin = applyDuetRevealCard(afterGreenHit, duetMaps, 'p-a', assassinInB);
+    expect(afterAssassin.status).toBe('finished');
+    expect(afterAssassin.outcome?.reason).toBe('assassin_elimination');
+    expect(afterAssassin.outcome?.winners).toEqual([]);
+    expect(afterAssassin.duetFullMaps).toEqual({ sideA, sideB });
+
+    // Se acabar os turnos -> derrota por duet_out_of_turns
+    const lastTurnState = { ...afterClueB, duetTurnsRemaining: 1 };
+    const afterOutOfTurns = applyEndTurn(lastTurnState, 'p-a', duetMaps);
+    expect(afterOutOfTurns.status).toBe('finished');
+    expect(afterOutOfTurns.outcome?.reason).toBe('duet_out_of_turns');
+    expect(afterOutOfTurns.outcome?.winners).toEqual([]);
+
+    // Vitória ao encontrar a última das 15 palavras verdes
+    const almostWonState = { ...afterClueB, duetWordsRemaining: 1 };
+    const anyGreenInB = sideB.findIndex((r, i) => r === 'green' && !almostWonState.revealed[String(i)]);
+    const afterVictory = applyDuetRevealCard(almostWonState, duetMaps, 'p-a', anyGreenInB);
+    expect(afterVictory.status).toBe('finished');
+    expect(afterVictory.outcome?.reason).toBe('all_words_found');
+    expect(afterVictory.outcome?.winners).toEqual(['green']);
+    expect(afterVictory.duetFullMaps).toEqual({ sideA, sideB });
   });
 });

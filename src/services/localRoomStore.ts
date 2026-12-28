@@ -1,4 +1,5 @@
 import {
+  applyDuetRevealCard,
   applyEndTurn,
   applyRevealCard,
   applySubmitClue,
@@ -9,11 +10,13 @@ import {
   getTeamsForMode,
   rotateSpymastersInTeams,
   shufflePlayersIntoTeams,
+  startNewDuetRoundState,
   startNewRoundState,
 } from '../game/engine';
 import type {
   CardRole,
   ClueCount,
+  DuetCardRole,
   Player,
   PlayerRole,
   PlayerScoreEntry,
@@ -24,6 +27,7 @@ import type {
 
 const PUBLIC_PREFIX = 'cs_demo_room_public_';
 const SECRET_PREFIX = 'cs_demo_room_secret_';
+const DUET_SECRET_PREFIX = 'cs_demo_room_duet_';
 const CHANNEL_NAME = 'codigo_secreto_demo_sync';
 
 function broadcastRoomUpdate(code: string) {
@@ -63,15 +67,41 @@ function writeSecret(code: string, keyMap: CardRole[]): void {
   localStorage.setItem(SECRET_PREFIX + code.toUpperCase(), JSON.stringify(keyMap));
 }
 
+function readDuetSecret(code: string): { sideA: DuetCardRole[]; sideB: DuetCardRole[] } | null {
+  const raw = localStorage.getItem(DUET_SECRET_PREFIX + code.toUpperCase());
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as { sideA: DuetCardRole[]; sideB: DuetCardRole[] };
+  } catch {
+    return null;
+  }
+}
+
+function writeDuetSecret(
+  code: string,
+  maps: { sideA: DuetCardRole[]; sideB: DuetCardRole[] } | null,
+): void {
+  if (!maps) {
+    localStorage.removeItem(DUET_SECRET_PREFIX + code.toUpperCase());
+    return;
+  }
+  localStorage.setItem(DUET_SECRET_PREFIX + code.toUpperCase(), JSON.stringify(maps));
+}
+
 export const localRoomBackend = {
   async createRoom(player: Player, settings: RoomSettings): Promise<PublicRoomState> {
     let code = generateRoomCode(4);
     while (readPublic(code)) {
       code = generateRoomCode(4);
     }
-    const state = createInitialRoomState(code, { ...player, isHost: true }, settings);
+    const initialPlayer: Player =
+      settings.mode === 'duet'
+        ? { ...player, isHost: true, team: 'green', role: null, duetSide: 'A' }
+        : { ...player, isHost: true };
+    const state = createInitialRoomState(code, initialPlayer, settings);
     writePublic(state);
     writeSecret(code, []);
+    writeDuetSecret(code, null);
     return state;
   },
 
@@ -83,9 +113,24 @@ export const localRoomBackend = {
     }
 
     const exists = state.players.some((p) => p.id === player.id);
+    if (!exists && state.settings.mode === 'duet' && state.players.length >= 2) {
+      throw new Error('Sala do Modo Dupla completa (máximo 2 jogadores).');
+    }
+
+    let nextPlayer: Player = { ...player, isHost: state.players.length === 0 };
+    if (!exists && state.settings.mode === 'duet') {
+      const hasA = state.players.some((p) => p.duetSide === 'A');
+      nextPlayer = {
+        ...nextPlayer,
+        team: 'green',
+        role: null,
+        duetSide: hasA ? 'B' : 'A',
+      };
+    }
+
     const players = exists
       ? state.players.map((p) => (p.id === player.id ? { ...p, name: player.name } : p))
-      : [...state.players, { ...player, isHost: state.players.length === 0 }];
+      : [...state.players, nextPlayer];
 
     const next: PublicRoomState = {
       ...state,
@@ -205,7 +250,20 @@ export const localRoomBackend = {
     if (!state) throw new Error('Sala não encontrada.');
     if (state.hostId !== hostId) throw new Error('Apenas o anfitrião pode iniciar a partida.');
 
-    const { publicState, keyMap } = startNewRoundState(state, newSettings);
+    const effectiveSettings = newSettings ?? state.settings;
+    if (effectiveSettings.mode === 'duet') {
+      if (state.players.length !== 2) {
+        throw new Error('O Modo Dupla exige exatamente 2 jogadores na sala.');
+      }
+      const { publicState, sideA, sideB } = startNewDuetRoundState(state, effectiveSettings);
+      writeSecret(code, []);
+      writeDuetSecret(code, { sideA, sideB });
+      writePublic(publicState);
+      return publicState;
+    }
+
+    const { publicState, keyMap } = startNewRoundState(state, effectiveSettings);
+    writeDuetSecret(code, null);
     writeSecret(code, keyMap);
     writePublic(publicState);
     return publicState;
@@ -214,6 +272,12 @@ export const localRoomBackend = {
   async getSpymasterKey(code: string, playerId: string): Promise<CardRole[] | null> {
     const state = readPublic(code);
     if (!state) return null;
+    if (state.settings.mode === 'duet') {
+      const player = state.players.find((p) => p.id === playerId);
+      const maps = readDuetSecret(code);
+      if (!player || !maps) return null;
+      return player.duetSide === 'A' ? maps.sideA : player.duetSide === 'B' ? maps.sideB : null;
+    }
     if (state.status === 'finished') {
       return readSecret(code);
     }
@@ -239,8 +303,16 @@ export const localRoomBackend = {
 
   async revealCard(code: string, playerId: string, cardIndex: number): Promise<PublicRoomState> {
     const state = readPublic(code);
+    if (!state) throw new Error('Sala não encontrada.');
+    if (state.settings.mode === 'duet') {
+      const maps = readDuetSecret(code);
+      if (!maps) throw new Error('Mapas do Modo Dupla não encontrados.');
+      const next = applyDuetRevealCard(state, maps, playerId, cardIndex);
+      writePublic(next);
+      return next;
+    }
     const keyMap = readSecret(code);
-    if (!state || !keyMap) throw new Error('Sala ou mapa não encontrado.');
+    if (!keyMap) throw new Error('Mapa não encontrado.');
     const next = applyRevealCard(state, keyMap, playerId, cardIndex);
     writePublic(next);
     return next;
@@ -249,7 +321,8 @@ export const localRoomBackend = {
   async endTurn(code: string, playerId: string): Promise<PublicRoomState> {
     const state = readPublic(code);
     if (!state) throw new Error('Sala não encontrada.');
-    const next = applyEndTurn(state, playerId);
+    const duetMaps = state.settings.mode === 'duet' ? readDuetSecret(code) ?? undefined : undefined;
+    const next = applyEndTurn(state, playerId, duetMaps);
     writePublic(next);
     return next;
   },
@@ -257,7 +330,8 @@ export const localRoomBackend = {
   async timeoutTurn(code: string, expectedTurnEndsAt: string): Promise<PublicRoomState> {
     const state = readPublic(code);
     if (!state) throw new Error('Sala não encontrada.');
-    const next = applyTimeoutTurn(state, expectedTurnEndsAt);
+    const duetMaps = state.settings.mode === 'duet' ? readDuetSecret(code) ?? undefined : undefined;
+    const next = applyTimeoutTurn(state, expectedTurnEndsAt, Date.now(), duetMaps);
     if (next !== state) {
       writePublic(next);
     }

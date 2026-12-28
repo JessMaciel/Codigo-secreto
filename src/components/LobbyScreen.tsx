@@ -5,6 +5,8 @@ import {
   Copy,
   Crown,
   Eye,
+  Handshake,
+  HelpCircle,
   LogOut,
   Play,
   Shuffle,
@@ -27,6 +29,7 @@ import type {
 } from '../types/game';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import { HowToPlayModal } from './HowToPlayModal';
 import { InviteButton } from './InviteButton';
 import { LanguageSelector } from './LanguageSelector';
 import { RoleIcon } from './RoleIcon';
@@ -72,7 +75,9 @@ export function LobbyScreen({
   onLeaveRoom,
 }: LobbyScreenProps) {
   const [copied, setCopied] = useState(false);
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const isHost = room.hostId === me.id;
+  const isDuet = room.settings.mode === 'duet';
   const teams = getTeamsForMode(room.settings.mode);
   const unassigned = room.players.filter((p) => !p.team || !p.role);
   const teamLimit = room.settings.teamPlayerLimit ?? null;
@@ -101,21 +106,38 @@ export function LobbyScreen({
   };
 
   const readinessIssues: string[] = [];
-  for (const teamId of teams) {
-    const teamPlayers = room.players.filter((p) => p.team === teamId);
-    const hasSpy = teamPlayers.some((p) => p.role === 'spymaster');
-    const hasOp = teamPlayers.some((p) => p.role === 'operative');
-    if (!hasSpy || !hasOp) {
-      const missing = [!hasSpy && t.spymaster, !hasOp && t.operatives].filter(Boolean).join(' & ');
-      readinessIssues.push(`${getTeamName(teamId)}: ${t.missing} ${missing}`);
+  if (isDuet) {
+    if (room.players.length !== 2) {
+      readinessIssues.push(t.duetNeedTwoPlayers);
+    }
+  } else {
+    for (const teamId of teams) {
+      const teamPlayers = room.players.filter((p) => p.team === teamId);
+      const hasSpy = teamPlayers.some((p) => p.role === 'spymaster');
+      const hasOp = teamPlayers.some((p) => p.role === 'operative');
+      if (!hasSpy || !hasOp) {
+        const missing = [!hasSpy && t.spymaster, !hasOp && t.operatives].filter(Boolean).join(' & ');
+        readinessIssues.push(`${getTeamName(teamId)}: ${t.missing} ${missing}`);
+      }
     }
   }
 
   return (
     <div className="min-h-dvh flex flex-col max-w-2xl mx-auto px-3 sm:px-4 py-3 pb-28">
-      {/* Barra de idioma e conexão no topo */}
+      {/* Barra de idioma, ajuda e conexão no topo */}
       <div className="flex items-center justify-between gap-2 mb-2">
-        <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
+        <div className="flex items-center gap-1.5">
+          <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
+          <button
+            type="button"
+            onClick={() => setHowToPlayOpen(true)}
+            className="inline-flex items-center justify-center rounded-full bg-slate-900 border border-slate-800 hover:border-amber-400/60 p-1.5 text-amber-300"
+            title={t.howToPlay}
+            aria-label={t.howToPlay}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+        </div>
         <ConnectionStatusBadge
           status={connectionStatus}
           isOnlineMode={isRealtimeOnline}
@@ -343,7 +365,80 @@ export function LobbyScreen({
         )}
       </section>
 
-      {/* Escolha de Equipes e Papéis */}
+      {/* Escolha de Equipes e Papéis (ou Cartão Cooperativo no Modo Dupla) */}
+      {isDuet ? (
+        <section className="mt-4 space-y-3">
+          <div className="rounded-2xl bg-emerald-950/35 border border-emerald-500/45 p-4 space-y-3">
+            <div className="flex items-center gap-2 font-black text-emerald-200 text-sm">
+              <Handshake className="w-5 h-5 text-emerald-400" />
+              <span>{t.duetMode}</span>
+            </div>
+            <p className="text-xs text-emerald-100/85">{t.duetLobbyInfo}</p>
+
+            {isHost && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-950/60 border border-slate-800 p-2.5">
+                <span className="text-[11px] font-bold text-slate-300">{t.duetTurnsLabel}:</span>
+                <div className="flex gap-1">
+                  {([9, 11] as const).map((turns) => (
+                    <button
+                      key={turns}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onUpdateSettings({ ...room.settings, duetMaxTurns: turns })
+                      }
+                      className={`rounded-md border px-2.5 py-0.5 text-[11px] font-bold ${
+                        (room.settings.duetMaxTurns ?? 9) === turns
+                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {turns}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              {(['A', 'B'] as const).map((side, idx) => {
+                const p = room.players.find((pl) => pl.duetSide === side) ?? room.players[idx];
+                return (
+                  <div
+                    key={side}
+                    className="rounded-xl bg-slate-950/75 border border-slate-800 p-3 space-y-1"
+                  >
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                      {t.duetSideLabel(side)}
+                    </span>
+                    {p ? (
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-white">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isPlayerOnline(p.id) ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                          }`}
+                        />
+                        <span className="truncate">
+                          {p.name} {p.id === me.id && <span className="text-amber-400">{t.youTag}</span>}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500 italic">...</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {readinessIssues.length > 0 && (
+            <div className="rounded-xl bg-amber-950/35 border border-amber-500/35 p-3 text-xs text-amber-200 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>{readinessIssues.join(' • ')}</span>
+            </div>
+          )}
+        </section>
+      ) : (
       <section className="mt-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
@@ -522,25 +617,28 @@ export function LobbyScreen({
           </div>
         )}
       </section>
+      )}
 
       {/* Barra fixa inferior */}
       <div className="fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 p-3">
         <div className="max-w-2xl mx-auto">
           {isHost ? (
-            <div className="grid grid-cols-[auto_1fr] gap-2">
-              <button
-                type="button"
-                disabled={busy || room.players.length < 2}
-                onClick={() => void onShufflePlayers()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-3.5 py-3 text-xs sm:text-sm font-bold text-slate-100 transition"
-              >
-                <Shuffle className="w-4 h-4 text-amber-400" />
-                <span>{t.shuffle}</span>
-              </button>
+            <div className={isDuet ? 'grid grid-cols-1' : 'grid grid-cols-[auto_1fr] gap-2'}>
+              {!isDuet && (
+                <button
+                  type="button"
+                  disabled={busy || room.players.length < 2}
+                  onClick={() => void onShufflePlayers()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-3.5 py-3 text-xs sm:text-sm font-bold text-slate-100 transition"
+                >
+                  <Shuffle className="w-4 h-4 text-amber-400" />
+                  <span>{t.shuffle}</span>
+                </button>
+              )}
 
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || (isDuet && room.players.length !== 2)}
                 onClick={() => void onStartGame()}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 py-3 text-sm sm:text-base font-black text-slate-950 shadow-lg shadow-amber-500/20 transition"
               >
@@ -555,6 +653,8 @@ export function LobbyScreen({
           )}
         </div>
       </div>
+
+      <HowToPlayModal open={howToPlayOpen} t={t} onClose={() => setHowToPlayOpen(false)} />
     </div>
   );
 }
