@@ -5,6 +5,7 @@ import {
   Copy,
   Crown,
   Eye,
+  EyeOff,
   Flag,
   Handshake,
   HelpCircle,
@@ -121,6 +122,7 @@ export function GameBoardScreen({
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [duetViewEndMap, setDuetViewEndMap] = useState<'A' | 'B'>('A');
+  const [duetRevealMyMap, setDuetRevealMyMap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
 
@@ -202,6 +204,11 @@ export function GameBoardScreen({
   useEffect(() => {
     setDraftHiddenBet([]);
   }, [room.currentClue?.id, room.phase, room.roundNumber, turnAlreadyRevealed]);
+
+  // No Modo Dupla, volta automaticamente a ocultar o próprio mapa a cada nova dica / troca de fase
+  useEffect(() => {
+    setDuetRevealMyMap(false);
+  }, [room.currentClue?.id, room.phase, room.roundNumber]);
 
   const getTeamName = (teamId: TeamId) => {
     const label =
@@ -469,12 +476,16 @@ export function GameBoardScreen({
     return map;
   }, [isWaitingOperative, room.currentClue, room.hiddenBets, me.team, me.id, me.name, myConfirmedBet, draftHiddenBet]);
 
+  const showDuetSecretColors = !isDuet || isFinished || !isMyOperativeTurn || duetRevealMyMap;
+
   const effectiveKeyMap: CardRole[] | null = isDuet
     ? isFinished && room.duetFullMaps
       ? duetViewEndMap === 'A'
         ? room.duetFullMaps.sideA
         : room.duetFullMaps.sideB
-      : spymasterKey
+      : showDuetSecretColors
+        ? spymasterKey
+        : null
     : isFinished
       ? room.fullKeyMap
       : isSpymaster
@@ -1164,6 +1175,29 @@ export function GameBoardScreen({
         </div>
       )}
 
+      {/* Modo Dupla na vez de adivinhar: botão Ver/Ocultar meu mapa + aviso de 1 linha */}
+      {isDuet && isMyOperativeTurn && (
+        <div className="mx-1 flex items-center justify-between gap-2 rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-1.5">
+          <p className="text-[11px] text-slate-300 leading-snug min-w-0">
+            {duetRevealMyMap
+              ? t.duetMapViewHint(me.duetSide ?? 'A')
+              : t.duetMapHiddenNotice}
+          </p>
+          <button
+            type="button"
+            onClick={() => setDuetRevealMyMap((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold shrink-0 transition ${
+              duetRevealMyMap
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
+                : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-200'
+            }`}
+          >
+            {duetRevealMyMap ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>{duetRevealMyMap ? t.duetHideMyMap : t.duetShowMyMap}</span>
+          </button>
+        </div>
+      )}
+
       {/* TABULEIRO com borda colorida do turno (sem espaço vertical vazio acima das cartas) */}
       <main
         className={`flex flex-col justify-start rounded-2xl border-2 p-1 sm:p-2 transition-colors duration-300 ${
@@ -1189,7 +1223,7 @@ export function GameBoardScreen({
                 index={idx}
                 gridDim={gridDim}
                 isZoomed={isZoomed}
-                isSpymaster={isDuet || isSpymaster}
+                isSpymaster={isDuet ? showDuetSecretColors : isSpymaster}
                 isFinished={isFinished}
                 secretRole={effectiveKeyMap ? effectiveKeyMap[idx] ?? null : null}
                 revealed={room.revealed[String(idx)]}

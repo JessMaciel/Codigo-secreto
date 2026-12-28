@@ -220,6 +220,9 @@ export interface Translations {
   duetNewRoundSamePairDesc: string;
   duetMapA: string;
   duetMapB: string;
+  duetShowMyMap: string;
+  duetHideMyMap: string;
+  duetMapHiddenNotice: string;
   howToPlay: string;
   htpTabSummary: string;
   htpTabTeams: string;
@@ -440,6 +443,9 @@ const PT: Translations = {
   duetNewRoundSamePairDesc: 'Novas 25 cartas invertendo quem começa dando a dica.',
   duetMapA: 'Mapa A',
   duetMapB: 'Mapa B',
+  duetShowMyMap: 'Ver meu mapa',
+  duetHideMyMap: 'Ocultar meu mapa',
+  duetMapHiddenNotice: 'Seu mapa está oculto para não te confundir — uma carta preta ou neutra para você pode ser verde para o seu parceiro.',
   howToPlay: 'Como Jogar',
   htpTabSummary: 'Resumo',
   htpTabTeams: '2 e 3 Equipes',
@@ -658,6 +664,9 @@ const EN: Translations = {
   duetNewRoundSamePairDesc: 'Deal 25 new cards and swap who gives the first clue.',
   duetMapA: 'Map A',
   duetMapB: 'Map B',
+  duetShowMyMap: 'Show my map',
+  duetHideMyMap: 'Hide my map',
+  duetMapHiddenNotice: 'Your map is hidden so it won’t confuse you — a black or neutral card for you may be green for your partner.',
   howToPlay: 'How to Play',
   htpTabSummary: 'Summary',
   htpTabTeams: '2 & 3 Teams',
@@ -876,6 +885,9 @@ const FR: Translations = {
   duetNewRoundSamePairDesc: '25 nouvelles cartes en inversant qui commence.',
   duetMapA: 'Carte A',
   duetMapB: 'Carte B',
+  duetShowMyMap: 'Voir ma carte',
+  duetHideMyMap: 'Masquer ma carte',
+  duetMapHiddenNotice: 'Votre carte est masquée pour ne pas vous tromper — une carte noire ou neutre pour vous peut être verte pour votre partenaire.',
   howToPlay: 'Comment Jouer',
   htpTabSummary: 'Résumé',
   htpTabTeams: '2 & 3 Équipes',
