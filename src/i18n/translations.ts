@@ -176,6 +176,26 @@ export interface Translations {
   scoreAssassinSpy: (n: number) => string;
   scoreVictoryBonus: string;
   noScoreDetails: string;
+  // Timer, New Round Modes & Live Action Feed
+  timerLabel: string;
+  timerOff: string;
+  timerFast: string;
+  timerNormal: string;
+  timerNormalDesc: string;
+  timerFastDesc: string;
+  newRoundSameTeams: string;
+  newRoundSameTeamsDesc: string;
+  newRoundRotateSpy: string;
+  newRoundRotateSpyDesc: string;
+  newRoundShuffleTeams: string;
+  newRoundShuffleTeamsDesc: string;
+  liveActionLabel: string;
+  actionClueSent: (actor: string, word: string, count: string) => string;
+  actionCardOwn: (actor: string, word: string, team: string) => string;
+  actionCardOther: (actor: string, word: string, roleLabel: string) => string;
+  actionCardAssassin: (actor: string, word: string) => string;
+  actionTurnEnded: (actor: string, nextTeam: string) => string;
+  actionTurnTimeout: (nextTeam: string) => string;
   // Teams & roles
   teamRed: string;
   teamBlue: string;
@@ -325,6 +345,25 @@ const PT: Translations = {
   scoreAssassinSpy: (n) => `Time no assassino (-${n})`,
   scoreVictoryBonus: 'Bônus de vitória (+3)',
   noScoreDetails: 'Sem pontos registrados ainda.',
+  timerLabel: 'Timer por Turno',
+  timerOff: 'Desligado',
+  timerFast: 'Rápido',
+  timerNormal: 'Normal',
+  timerNormalDesc: 'Espião 2m30 / 1m30 • Operativos 1m',
+  timerFastDesc: 'Espião 1m30 / 1m • Operativos 45s',
+  newRoundSameTeams: 'Novas cartas (mesmas equipes)',
+  newRoundSameTeamsDesc: 'Mantém exatamente os mesmos times e Espiões Mestres.',
+  newRoundRotateSpy: 'Inverter papéis (mesmas equipes)',
+  newRoundRotateSpyDesc: 'Mantém os times e faz rotação do Espião Mestre com um Operativo.',
+  newRoundShuffleTeams: 'Sortear novas equipes',
+  newRoundShuffleTeamsDesc: 'Embaralha todos os jogadores em equipes e papéis novos.',
+  liveActionLabel: 'Última ação',
+  actionClueSent: (actor, word, count) => `${actor} enviou a dica ${word} • ${count}`,
+  actionCardOwn: (actor, word, team) => `${actor} revelou ${word} (${team} • +1)`,
+  actionCardOther: (actor, word, roleLabel) => `${actor} revelou ${word} (${roleLabel})`,
+  actionCardAssassin: (actor, word) => `${actor} revelou ${word} (Assassino!)`,
+  actionTurnEnded: (actor, nextTeam) => `${actor} encerrou o turno • Vez da ${nextTeam}`,
+  actionTurnTimeout: (nextTeam) => `Tempo esgotado! Vez passou para a ${nextTeam}`,
   teamRed: 'Vermelha',
   teamBlue: 'Azul',
   teamGreen: 'Verde',
@@ -473,6 +512,25 @@ const EN: Translations = {
   scoreAssassinSpy: (n) => `Team hit assassin (-${n})`,
   scoreVictoryBonus: 'Victory bonus (+3)',
   noScoreDetails: 'No points scored yet.',
+  timerLabel: 'Turn Timer',
+  timerOff: 'Off',
+  timerFast: 'Fast',
+  timerNormal: 'Normal',
+  timerNormalDesc: 'Spy 2m30 / 1m30 • Operatives 1m',
+  timerFastDesc: 'Spy 1m30 / 1m • Operatives 45s',
+  newRoundSameTeams: 'New cards (same teams & roles)',
+  newRoundSameTeamsDesc: 'Keep the exact same teams and Spymasters.',
+  newRoundRotateSpy: 'Rotate roles (same teams)',
+  newRoundRotateSpyDesc: 'Keep teams and rotate Spymaster with an Operative.',
+  newRoundShuffleTeams: 'Shuffle new teams',
+  newRoundShuffleTeamsDesc: 'Randomize everyone into fresh teams and roles.',
+  liveActionLabel: 'Last action',
+  actionClueSent: (actor, word, count) => `${actor} gave clue ${word} • ${count}`,
+  actionCardOwn: (actor, word, team) => `${actor} revealed ${word} (${team} • +1)`,
+  actionCardOther: (actor, word, roleLabel) => `${actor} revealed ${word} (${roleLabel})`,
+  actionCardAssassin: (actor, word) => `${actor} revealed ${word} (Assassin!)`,
+  actionTurnEnded: (actor, nextTeam) => `${actor} ended turn • ${nextTeam}'s turn`,
+  actionTurnTimeout: (nextTeam) => `Time's up! Turn passed to ${nextTeam}`,
   teamRed: 'Red',
   teamBlue: 'Blue',
   teamGreen: 'Green',
@@ -621,6 +679,25 @@ const FR: Translations = {
   scoreAssassinSpy: (n) => `Équipe sur l’assassin (-${n})`,
   scoreVictoryBonus: 'Bonus victoire (+3)',
   noScoreDetails: 'Aucun point pour le moment.',
+  timerLabel: 'Chrono par Tour',
+  timerOff: 'Désactivé',
+  timerFast: 'Rapide',
+  timerNormal: 'Normal',
+  timerNormalDesc: 'Espion 2m30 / 1m30 • Agents 1m',
+  timerFastDesc: 'Espion 1m30 / 1m • Agents 45s',
+  newRoundSameTeams: 'Nouvelles cartes (mêmes équipes)',
+  newRoundSameTeamsDesc: 'Garde exactement les mêmes équipes et Maîtres-Espions.',
+  newRoundRotateSpy: 'Inverser les rôles (mêmes équipes)',
+  newRoundRotateSpyDesc: 'Garde les équipes et fait tourner le rôle de Maître-Espion.',
+  newRoundShuffleTeams: 'Tirer de nouvelles équipes',
+  newRoundShuffleTeamsDesc: 'Mélange tous les joueurs dans de nouvelles équipes.',
+  liveActionLabel: 'Dernière action',
+  actionClueSent: (actor, word, count) => `${actor} a donné l’indice ${word} • ${count}`,
+  actionCardOwn: (actor, word, team) => `${actor} a révélé ${word} (${team} • +1)`,
+  actionCardOther: (actor, word, roleLabel) => `${actor} a révélé ${word} (${roleLabel})`,
+  actionCardAssassin: (actor, word) => `${actor} a révélé ${word} (Assassin !)`,
+  actionTurnEnded: (actor, nextTeam) => `${actor} a fini son tour • Tour : ${nextTeam}`,
+  actionTurnTimeout: (nextTeam) => `Temps écoulé ! Tour passé à : ${nextTeam}`,
   teamRed: 'Rouge',
   teamBlue: 'Bleue',
   teamGreen: 'Verte',

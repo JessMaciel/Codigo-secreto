@@ -104,6 +104,13 @@ export const soundEffects = {
     playTone(620, 0.07, 'sine', 0.055, 0);
     playTone(780, 0.1, 'sine', 0.055, 0.06);
   },
+  tick(): void {
+    playTone(880, 0.045, 'sine', 0.04);
+  },
+  timeout(): void {
+    playTone(440, 0.12, 'sawtooth', 0.05, 0);
+    playTone(300, 0.22, 'sawtooth', 0.05, 0.11);
+  },
   clue(): void {
     playTone(523.25, 0.11, 'triangle', 0.07, 0);
     playTone(659.25, 0.15, 'triangle', 0.07, 0.09);

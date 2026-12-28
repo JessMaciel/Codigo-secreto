@@ -35,26 +35,25 @@ interface BoardCardProps {
 
 function getCardFontSize(length: number, gridDim: 5 | 6, isZoomed: boolean): string {
   if (isZoomed) {
-    if (length >= 12) return 'clamp(10px, 2.8vw, 13px)';
-    if (length >= 9) return 'clamp(11px, 3.2vw, 15px)';
-    return 'clamp(13px, 3.8vw, 17px)';
+    if (length >= 12) return 'clamp(9.5px, 2.5vw, 12.5px)';
+    if (length >= 9) return 'clamp(10.5px, 2.9vw, 14px)';
+    return 'clamp(12.5px, 3.5vw, 16px)';
   }
 
   if (gridDim === 6) {
     // 6x6 no modo retrato (~54px-64px de largura no celular)
-    if (length >= 12) return 'clamp(6.8px, 1.85vw, 10px)';
-    if (length >= 10) return 'clamp(7.4px, 2.0vw, 11px)';
-    if (length >= 8) return 'clamp(8.2px, 2.25vw, 12px)';
-    if (length >= 6) return 'clamp(9.2px, 2.5vw, 13px)';
-    return 'clamp(10.5px, 2.8vw, 14px)';
+    if (length >= 11) return 'clamp(6.2px, 1.65vw, 9.5px)';
+    if (length >= 9) return 'clamp(6.8px, 1.85vw, 10.5px)';
+    if (length >= 7) return 'clamp(7.8px, 2.1vw, 11.5px)';
+    return 'clamp(9.2px, 2.5vw, 13px)';
   }
 
   // 5x5 no modo retrato (~66px-78px de largura no celular)
-  if (length >= 12) return 'clamp(7.6px, 2.15vw, 11.5px)';
-  if (length >= 10) return 'clamp(8.4px, 2.4vw, 12.5px)';
-  if (length >= 8) return 'clamp(9.4px, 2.65vw, 13.5px)';
-  if (length >= 6) return 'clamp(10.4px, 2.95vw, 14.5px)';
-  return 'clamp(11.5px, 3.25vw, 16px)';
+  if (length >= 11) return 'clamp(7.0px, 1.9vw, 11px)';
+  if (length >= 9) return 'clamp(7.8px, 2.15vw, 12px)';
+  if (length >= 8) return 'clamp(8.6px, 2.35vw, 13px)';
+  if (length >= 6) return 'clamp(9.6px, 2.65vw, 14px)';
+  return 'clamp(11px, 3.05vw, 15.5px)';
 }
 
 export function BoardCard({
@@ -170,10 +169,10 @@ export function BoardCard({
         </span>
       )}
 
-      {/* Palavra (sempre em 1 linha sem quebrar no meio) */}
+      {/* Palavra (sempre em 1 linha com padding lateral seguro para não cortar nas bordas) */}
       <span
         style={{ fontSize: cardFontSize }}
-        className={`w-full text-center font-extrabold tracking-tight uppercase whitespace-nowrap leading-none ${textExtra}`}
+        className={`w-full text-center font-extrabold tracking-tight uppercase whitespace-nowrap leading-none px-1 ${textExtra}`}
       >
         {word}
       </span>

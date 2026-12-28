@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
+  Clock,
   Copy,
   Crown,
   Eye,
@@ -34,8 +35,9 @@ import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
 import type {
   CardRole,
-  Clue,
   ClueCount,
+  GameActionEvent,
+  NewRoundMode,
   Player,
   PlayerPresence,
   PlayerRole,
@@ -72,9 +74,10 @@ interface GameBoardScreenProps {
   onSubmitClue: (word: string, count: ClueCount) => Promise<void>;
   onRevealCard: (cardIndex: number) => Promise<void>;
   onEndTurn: () => Promise<void>;
+  onTimeoutTurn: (expectedTurnEndsAt: string) => Promise<void>;
   onSubmitHiddenBet: (cardIndices: number[]) => Promise<void>;
   onResetScoreboard: () => Promise<void>;
-  onStartNewRound: (settings: RoomSettings, shuffleTeams: boolean) => Promise<void>;
+  onStartNewRound: (settings: RoomSettings, roundMode: NewRoundMode) => Promise<void>;
   onReturnToLobby: () => Promise<void>;
   onSelectRole: (team: TeamId | null, role: PlayerRole | null) => Promise<void>;
   onLeaveRoom: () => Promise<void>;
@@ -101,6 +104,7 @@ export function GameBoardScreen({
   onSubmitClue,
   onRevealCard,
   onEndTurn,
+  onTimeoutTurn,
   onSubmitHiddenBet,
   onResetScoreboard,
   onStartNewRound,
@@ -122,16 +126,20 @@ export function GameBoardScreen({
 
   // Overlays e animações
   const [turnBannerTeam, setTurnBannerTeam] = useState<TeamId | null>(null);
-  const [clueSpotlight, setClueSpotlight] = useState<Clue | null>(null);
+  const [actionFlash, setActionFlash] = useState<GameActionEvent | null>(null);
   const [cardAnims, setCardAnims] = useState<Record<number, 'flip' | 'shake'>>({});
   const [showConfetti, setShowConfetti] = useState(false);
   // Rascunho de aposta escondida fora da vez (somente Operativos em espera)
   const [draftHiddenBet, setDraftHiddenBet] = useState<number[]>([]);
+  // Contagem regressiva sincronizada
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   const prevTurnKeyRef = useRef<string>(`${room.roundNumber}-${room.currentTurnIndex}`);
-  const prevClueIdRef = useRef<string | null>(room.currentClue?.id ?? null);
+  const prevActionIdRef = useRef<string | null>(room.lastAction?.id ?? null);
   const prevRevealedKeysRef = useRef<Set<string>>(new Set(Object.keys(room.revealed)));
   const prevStatusRef = useRef(room.status);
+  const lastBeepSecondRef = useRef<number | null>(null);
+  const timeoutTriggeredForRef = useRef<string | null>(null);
 
   const isHost = room.hostId === me.id;
   const isFinished = room.status === 'finished';
@@ -200,20 +208,97 @@ export function GameBoardScreen({
     prevTurnKeyRef.current = key;
   }, [room.roundNumber, room.currentTurnIndex, activeTeam, isFinished]);
 
-  // Detecta nova dica -> card spotlight + som
+  // Detecta nova ação ao vivo -> flash central por ~2s + som (dica / tempo esgotado)
   useEffect(() => {
-    const clue = room.currentClue;
-    if (clue && clue.id !== prevClueIdRef.current) {
-      prevClueIdRef.current = clue.id;
-      setClueSpotlight(clue);
-      soundEffects.clue();
-      const timer = setTimeout(() => setClueSpotlight(null), 2600);
+    const action = room.lastAction;
+    if (action && action.id !== prevActionIdRef.current) {
+      prevActionIdRef.current = action.id;
+      setActionFlash(action);
+      if (action.type === 'clue_sent') {
+        soundEffects.clue();
+      } else if (action.type === 'turn_timeout') {
+        soundEffects.timeout();
+      }
+      const timer = setTimeout(() => setActionFlash(null), 2200);
       return () => clearTimeout(timer);
     }
-    if (!clue) {
-      prevClueIdRef.current = null;
+    if (!action) {
+      prevActionIdRef.current = null;
     }
-  }, [room.currentClue]);
+  }, [room.lastAction]);
+
+  // Timer sincronizado por `room.turnEndsAt` + bipe nos últimos 10s + timeout idempotente
+  useEffect(() => {
+    const endsAt = room.turnEndsAt;
+    if (isFinished || !endsAt) {
+      setSecondsLeft(null);
+      lastBeepSecondRef.current = null;
+      return;
+    }
+
+    const endsMs = Date.parse(endsAt);
+    if (Number.isNaN(endsMs)) {
+      setSecondsLeft(null);
+      return;
+    }
+
+    const tick = () => {
+      const remainingMs = endsMs - Date.now();
+      const secs = Math.max(0, Math.ceil(remainingMs / 1000));
+      setSecondsLeft(secs);
+
+      if (secs > 0 && secs <= 10 && lastBeepSecondRef.current !== secs) {
+        lastBeepSecondRef.current = secs;
+        soundEffects.tick();
+      }
+
+      if (remainingMs <= -250 && timeoutTriggeredForRef.current !== endsAt) {
+        timeoutTriggeredForRef.current = endsAt;
+        void onTimeoutTurn(endsAt);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [room.turnEndsAt, isFinished, onTimeoutTurn]);
+
+  const formatTimer = (secs: number): string => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+
+  const formatActionText = (action: GameActionEvent): string => {
+    if (action.type === 'clue_sent') {
+      const countLabel = action.clueCount === null || action.clueCount === undefined ? '∞' : String(action.clueCount);
+      return t.actionClueSent(action.actorName, action.word ?? '', countLabel);
+    }
+    if (action.type === 'card_revealed') {
+      const translatedWord = action.word ? resolveCardWord(action.word, uiLanguage) : '';
+      if (action.cardRole === 'assassin') {
+        return t.actionCardAssassin(action.actorName, translatedWord);
+      }
+      if (action.cardRole === action.actorTeam) {
+        return t.actionCardOwn(action.actorName, translatedWord, getTeamName(action.actorTeam));
+      }
+      const roleLabel =
+        action.cardRole === 'red'
+          ? getTeamName('red')
+          : action.cardRole === 'blue'
+            ? getTeamName('blue')
+            : action.cardRole === 'green'
+              ? getTeamName('green')
+              : t.neutral;
+      return t.actionCardOther(action.actorName, translatedWord, roleLabel);
+    }
+    if (action.type === 'turn_ended') {
+      const next = action.nextTeam ? getTeamName(action.nextTeam) : '';
+      return t.actionTurnEnded(action.actorName, next);
+    }
+    const next = action.nextTeam ? getTeamName(action.nextTeam) : '';
+    return t.actionTurnTimeout(next);
+  };
 
   // Detecta cartas recém-reveladas -> flip/shake + som
   useEffect(() => {
@@ -439,62 +524,86 @@ export function GameBoardScreen({
         </div>
       )}
 
-      {/* Spotlight de Nova Dica */}
-      {clueSpotlight && !isFinished && (
+      {/* Flash central destacado para qualquer ação ao vivo (~2s, toque fecha na hora) */}
+      {actionFlash && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
-          onClick={() => setClueSpotlight(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setActionFlash(null)}
         >
           <div
-            className={`w-full max-w-xs rounded-3xl border-2 p-5 text-center shadow-2xl space-y-2 ${ROLE_VISUALS[clueSpotlight.team].badgeBg} ${ROLE_VISUALS[clueSpotlight.team].badgeText} ${ROLE_VISUALS[clueSpotlight.team].badgeBorder}`}
+            className={`w-full max-w-xs rounded-3xl border-2 p-4 text-center shadow-2xl space-y-1.5 ${
+              actionFlash.cardRole === 'assassin'
+                ? 'bg-zinc-950 text-red-200 border-red-500'
+                : `${ROLE_VISUALS[actionFlash.actorTeam].badgeBg} ${ROLE_VISUALS[actionFlash.actorTeam].badgeText} ${ROLE_VISUALS[actionFlash.actorTeam].badgeBorder}`
+            }`}
           >
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest opacity-90">
-              <Sparkles className="w-4 h-4" />
-              <span>{t.clueSpotlightTitle}</span>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest opacity-90">
+              {actionFlash.type === 'turn_timeout' ? (
+                <Clock className="w-4 h-4" />
+              ) : actionFlash.cardRole === 'assassin' ? (
+                <Skull className="w-4 h-4 text-red-400" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span>{t.liveActionLabel}</span>
             </div>
-            <div className="text-3xl font-black tracking-wide uppercase">
-              {clueSpotlight.word}{' '}
-              <span className="inline-flex items-center justify-center rounded-xl bg-black/30 px-2.5 py-0.5 ml-1">
-                {clueSpotlight.count === null ? '∞' : clueSpotlight.count}
-              </span>
-            </div>
-            <p className="text-xs font-semibold opacity-90">
-              {getTeamName(clueSpotlight.team)} • {clueSpotlight.givenBy}
-            </p>
-            <p className="text-[10px] opacity-75 pt-1">{t.tapToContinue}</p>
+
+            {actionFlash.type === 'clue_sent' ? (
+              <>
+                <div className="text-3xl font-black tracking-wide uppercase">
+                  {actionFlash.word}{' '}
+                  <span className="inline-flex items-center justify-center rounded-xl bg-black/30 px-2.5 py-0.5 ml-1">
+                    {actionFlash.clueCount === null || actionFlash.clueCount === undefined
+                      ? '∞'
+                      : actionFlash.clueCount}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold opacity-90">
+                  {getTeamName(actionFlash.actorTeam)} • {actionFlash.actorName}
+                </p>
+              </>
+            ) : (
+              <p className="text-base sm:text-lg font-black leading-snug">
+                {formatActionText(actionFlash)}
+              </p>
+            )}
+            <p className="text-[10px] opacity-75 pt-0.5">{t.tapToContinue}</p>
           </div>
         </div>
       )}
 
-      {/* Barra superior com cor dinâmica do turno */}
+      {/* Cabeçalho mobile em 2 linhas equilibradas (nunca corta nenhum botão!) */}
       <header
-        className={`flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl border transition-colors duration-300 ${
+        className={`flex flex-col gap-1.5 px-2 py-1.5 rounded-xl border transition-colors duration-300 ${
           isFinished ? 'bg-slate-900 border-slate-800' : `${activeVisual.bannerBg} ${activeVisual.bannerBorder}`
         }`}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => void handleCopyLink()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-black tracking-widest text-amber-400"
-            title={t.copyLink}
-          >
-            <span>{room.code}</span>
-            {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-slate-400" />}
-          </button>
+        {/* Linha 1: Código, Conexão, Equipe/Papel */}
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-black tracking-widest text-amber-400 shrink-0"
+              title={t.copyLink}
+            >
+              <span>{room.code}</span>
+              {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-slate-400" />}
+            </button>
 
-          <ConnectionStatusBadge
-            status={connectionStatus}
-            isOnlineMode={isRealtimeOnline}
-            reconnecting={reconnecting}
-            t={t}
-            onReconnectNow={onReconnectNow}
-          />
+            <ConnectionStatusBadge
+              status={connectionStatus}
+              isOnlineMode={isRealtimeOnline}
+              reconnecting={reconnecting}
+              t={t}
+              onReconnectNow={onReconnectNow}
+            />
+          </div>
 
           <button
             type="button"
             onClick={() => setRolePickerOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 truncate"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 max-w-[160px] truncate"
           >
             {isSpymaster ? (
               <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -509,66 +618,70 @@ export function GameBoardScreen({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Linha 2: Idioma + Controles compactos (todos cabem confortavelmente em 360px) */}
+        <div className="flex flex-wrap items-center justify-between gap-1">
           <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
 
-          <InviteButton roomCode={room.code} isOnlineMode={isRealtimeOnline} t={t} compact />
+          <div className="flex items-center gap-1">
+            <InviteButton roomCode={room.code} isOnlineMode={isRealtimeOnline} t={t} compact />
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 p-1.5 text-slate-300 hover:text-white"
-            aria-label="Sound"
-          >
-            {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-500" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsZoomed((z) => !z)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition ${
-              isZoomed
-                ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-950/80 text-slate-200 border-slate-800'
-            }`}
-          >
-            {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isZoomed ? t.compact : t.zoom}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-bold text-slate-200"
-          >
-            <History className="w-3.5 h-3.5 text-amber-400" />
-            {room.clueHistory.length > 0 && (
-              <span className="text-[10px] font-black text-amber-300">
-                {room.clueHistory.length}
-              </span>
-            )}
-          </button>
-
-          {isHost && (
             <button
               type="button"
-              onClick={() => setNewRoundOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-2 py-1 text-xs font-bold text-amber-300"
-              title={t.newRound}
+              onClick={toggleMute}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 p-1.5 text-slate-300 hover:text-white"
+              aria-label="Sound"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-500" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => void onLeaveRoom()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-rose-500/50 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-rose-300"
-            title={t.leaveRoom}
-            aria-label={t.leaveRoom}
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsZoomed((z) => !z)}
+              className={`inline-flex items-center gap-1 rounded-lg border p-1.5 text-xs font-bold transition ${
+                isZoomed
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-950/80 text-slate-200 border-slate-800'
+              }`}
+              title={isZoomed ? t.compact : t.zoom}
+            >
+              {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 px-1.5 py-1.5 text-xs font-bold text-slate-200"
+              title={t.clueHistoryTitle}
+            >
+              <History className="w-3.5 h-3.5 text-amber-400" />
+              {room.clueHistory.length > 0 && (
+                <span className="text-[10px] font-black text-amber-300 leading-none">
+                  {room.clueHistory.length}
+                </span>
+              )}
+            </button>
+
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setNewRoundOpen(true)}
+                className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 p-1.5 text-amber-300"
+                title={t.newRound}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void onLeaveRoom()}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800 hover:border-rose-500/50 p-1.5 text-slate-300 hover:text-rose-300"
+              title={t.leaveRoom}
+              aria-label={t.leaveRoom}
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -670,17 +783,31 @@ export function GameBoardScreen({
           {room.phase === 'spymaster' ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white">
+                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white min-w-0">
                   <RoleIcon role={activeTeam} className="w-4 h-4 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {isMySpymasterTurn ? t.yourTurnSpy : t.turnOfSpy(getTeamName(activeTeam))}
                   </span>
                 </div>
-                {isSpymaster && (
-                  <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
-                    {t.mapActive}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {secondsLeft !== null && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-black tabular-nums ${
+                        secondsLeft <= 10
+                          ? 'bg-rose-600 text-white border-rose-300 animate-pulse'
+                          : 'bg-slate-950/80 text-amber-300 border-slate-700'
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {formatTimer(secondsLeft)}
+                    </span>
+                  )}
+                  {isSpymaster && (
+                    <span className="rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                      {t.mapActive}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {isMySpymasterTurn && (
@@ -759,20 +886,34 @@ export function GameBoardScreen({
                 </div>
               </div>
 
-              {isMyOperativeTurn && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    onMarkCard(null);
-                    void onEndTurn();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-950/90 hover:bg-slate-900 border border-slate-600 px-2.5 py-1.5 text-xs font-bold text-white transition"
-                >
-                  <Flag className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{t.endTurn}</span>
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {secondsLeft !== null && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-black tabular-nums ${
+                      secondsLeft <= 10
+                        ? 'bg-rose-600 text-white border-rose-300 animate-pulse'
+                        : 'bg-slate-950/80 text-amber-300 border-slate-700'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    {formatTimer(secondsLeft)}
+                  </span>
+                )}
+                {isMyOperativeTurn && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      onMarkCard(null);
+                      void onEndTurn();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-950/90 hover:bg-slate-900 border border-slate-600 px-2.5 py-1.5 text-xs font-bold text-white transition"
+                  >
+                    <Flag className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{t.endTurn}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -852,9 +993,31 @@ export function GameBoardScreen({
         </div>
       )}
 
-      {/* TABULEIRO com borda colorida do turno */}
+      {/* Faixa compacta fixa de última ação ao vivo (logo acima do tabuleiro, sem espaço morto) */}
+      {room.lastAction && (
+        <div
+          className={`mx-1 flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
+            room.lastAction.cardRole === 'assassin'
+              ? 'bg-zinc-950 border-red-500/60 text-red-200'
+              : `${ROLE_VISUALS[room.lastAction.actorTeam].bannerBg} ${ROLE_VISUALS[room.lastAction.actorTeam].bannerBorder} text-slate-100`
+          }`}
+        >
+          <span
+            className={`inline-flex items-center justify-center w-5 h-5 rounded-md shrink-0 ${ROLE_VISUALS[room.lastAction.actorTeam].badgeBg} ${ROLE_VISUALS[room.lastAction.actorTeam].badgeText}`}
+          >
+            {room.lastAction.type === 'turn_timeout' ? (
+              <Clock className="w-3 h-3" />
+            ) : (
+              <RoleIcon role={room.lastAction.actorTeam} className="w-3 h-3" />
+            )}
+          </span>
+          <span className="truncate">{formatActionText(room.lastAction)}</span>
+        </div>
+      )}
+
+      {/* TABULEIRO com borda colorida do turno (sem espaço vertical vazio acima das cartas) */}
       <main
-        className={`flex-1 flex flex-col justify-center rounded-2xl border-2 p-1 sm:p-2 transition-colors duration-300 ${
+        className={`flex flex-col justify-start rounded-2xl border-2 p-1 sm:p-2 transition-colors duration-300 ${
           isFinished ? 'border-slate-800/80' : activeVisual.bannerBorder
         }`}
       >
@@ -919,8 +1082,8 @@ export function GameBoardScreen({
           busy={busy}
           t={t}
           onClose={() => setNewRoundOpen(false)}
-          onStartDirect={async (settings, shuffleTeams) => {
-            await onStartNewRound(settings, shuffleTeams);
+          onStartDirect={async (settings, roundMode) => {
+            await onStartNewRound(settings, roundMode);
             setNewRoundOpen(false);
           }}
           onReturnToLobby={async () => {

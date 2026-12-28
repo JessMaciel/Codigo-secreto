@@ -3,7 +3,7 @@ import { Eye, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-rea
 import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
-import type { RoomSettings } from '../types/game';
+import type { RoomSettings, TimerPreset } from '../types/game';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { LanguageSelector } from './LanguageSelector';
 
@@ -23,6 +23,7 @@ interface HomeScreenProps {
 }
 
 const TEAM_LIMIT_OPTIONS: (number | null)[] = [null, 2, 3, 4];
+const TIMER_OPTIONS: TimerPreset[] = ['off', 'fast', 'normal'];
 
 export function HomeScreen({
   initialNickname,
@@ -47,6 +48,7 @@ export function HomeScreen({
     suddenDeath3Teams: false,
     wordLanguage: 'pt',
     teamPlayerLimit: null,
+    timerPreset: 'normal',
   });
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -271,6 +273,41 @@ export function HomeScreen({
                         }`}
                       >
                         {limit === null ? t.noLimit : t.playersPerTeam(limit)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Timer por turno */}
+              <div className="space-y-1.5 rounded-xl bg-slate-950/70 border border-slate-800 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-200">{t.timerLabel}</span>
+                  <span className="text-[10px] text-slate-400">
+                    {(settings.timerPreset ?? 'normal') === 'fast'
+                      ? t.timerFastDesc
+                      : (settings.timerPreset ?? 'normal') === 'normal'
+                        ? t.timerNormalDesc
+                        : t.timerOff}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {TIMER_OPTIONS.map((preset) => {
+                    const active = (settings.timerPreset ?? 'normal') === preset;
+                    const label =
+                      preset === 'off' ? t.timerOff : preset === 'fast' ? t.timerFast : t.timerNormal;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, timerPreset: preset }))}
+                        className={`rounded-lg border py-1.5 text-xs font-bold transition ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {label}
                       </button>
                     );
                   })}

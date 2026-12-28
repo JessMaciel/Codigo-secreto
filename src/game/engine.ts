@@ -3,6 +3,7 @@ import type {
   CardRole,
   Clue,
   ClueCount,
+  GameActionEvent,
   GameMode,
   GameOutcome,
   HiddenBet,
@@ -11,6 +12,8 @@ import type {
   PublicRoomState,
   RoomSettings,
   TeamId,
+  TimerPreset,
+  TurnPhase,
 } from '../types/game';
 import { getTeamLabel } from './theme';
 
@@ -170,6 +173,42 @@ export function getMaxHiddenBetsForClue(count: ClueCount): number {
   return count;
 }
 
+/**
+ * Duração do timer em segundos por preset e fase.
+ * - Normal (padrão): 1º turno Espião 150s, seguintes 90s, Operativos 60s
+ * - Rápido: 1º turno Espião 90s, seguintes 60s, Operativos 45s
+ * - Desligado: null
+ */
+export function getTimerDurationSeconds(
+  preset: TimerPreset | undefined,
+  phase: TurnPhase,
+  turnNumber: number,
+): number | null {
+  const effective: TimerPreset = preset ?? 'normal';
+  if (effective === 'off') return null;
+
+  if (phase === 'operative') {
+    return effective === 'fast' ? 45 : 60;
+  }
+
+  // Fase do Espião Mestre
+  if (turnNumber <= 0) {
+    return effective === 'fast' ? 90 : 150;
+  }
+  return effective === 'fast' ? 60 : 90;
+}
+
+export function computeTurnEndsAt(
+  preset: TimerPreset | undefined,
+  phase: TurnPhase,
+  turnNumber: number,
+  nowMs = Date.now(),
+): string | null {
+  const secs = getTimerDurationSeconds(preset, phase, turnNumber);
+  if (secs === null) return null;
+  return new Date(nowMs + secs * 1000).toISOString();
+}
+
 export function applySubmitClue(
   room: PublicRoomState,
   playerId: string,
@@ -198,6 +237,7 @@ export function applySubmitClue(
     throw new Error('Número da dica inválido (use 0 a 9 ou ilimitado).');
   }
 
+  const now = new Date().toISOString();
   const clue: Clue = {
     id: generateId(),
     team: activeTeam,
@@ -205,8 +245,20 @@ export function applySubmitClue(
     count,
     givenBy: player.name,
     spymasterId: player.id,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
   };
+
+  const lastAction: GameActionEvent = {
+    id: generateId(),
+    type: 'clue_sent',
+    actorName: player.name,
+    actorTeam: activeTeam,
+    word: validated.word,
+    clueCount: count,
+    createdAt: now,
+  };
+
+  const turnNumber = room.turnNumber ?? 0;
 
   return {
     ...room,
@@ -214,8 +266,10 @@ export function applySubmitClue(
     currentClue: clue,
     guessesRemaining: getInitialGuessesForClue(count),
     turnCardsRevealedCount: 0,
+    turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'operative', turnNumber),
+    lastAction,
     clueHistory: [clue, ...room.clueHistory],
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   };
 }
 
@@ -231,15 +285,76 @@ export function applyEndTurn(room: PublicRoomState, playerId: string): PublicRoo
   }
 
   const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
+  const nextTeam = room.turnOrder[nextIndex] ?? activeTeam;
+  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
+  const now = new Date().toISOString();
+
+  const lastAction: GameActionEvent = {
+    id: generateId(),
+    type: 'turn_ended',
+    actorName: player.name,
+    actorTeam: activeTeam,
+    nextTeam,
+    createdAt: now,
+  };
 
   return {
     ...room,
     currentTurnIndex: nextIndex,
+    turnNumber: nextTurnNumber,
     phase: 'spymaster',
     currentClue: null,
     guessesRemaining: null,
     turnCardsRevealedCount: 0,
-    updatedAt: new Date().toISOString(),
+    turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+    lastAction,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Passa a vez automaticamente quando o timer expira (idempotente: valida `expectedTurnEndsAt`).
+ */
+export function applyTimeoutTurn(
+  room: PublicRoomState,
+  expectedTurnEndsAt: string,
+  nowMs = Date.now(),
+): PublicRoomState {
+  if (room.status !== 'playing') return room;
+  if (!room.turnEndsAt || room.turnEndsAt !== expectedTurnEndsAt) {
+    return room;
+  }
+  const endsMs = Date.parse(room.turnEndsAt);
+  if (Number.isNaN(endsMs) || nowMs < endsMs) {
+    return room;
+  }
+
+  const activeTeam = getActiveTeam(room);
+  const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
+  const nextTeam = room.turnOrder[nextIndex] ?? activeTeam;
+  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
+  const now = new Date(nowMs).toISOString();
+
+  const lastAction: GameActionEvent = {
+    id: generateId(),
+    type: 'turn_timeout',
+    actorName: '',
+    actorTeam: activeTeam,
+    nextTeam,
+    createdAt: now,
+  };
+
+  return {
+    ...room,
+    currentTurnIndex: nextIndex,
+    turnNumber: nextTurnNumber,
+    phase: 'spymaster',
+    currentClue: null,
+    guessesRemaining: null,
+    turnCardsRevealedCount: 0,
+    turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber, nowMs),
+    lastAction,
+    updatedAt: now,
   };
 }
 
@@ -347,6 +462,15 @@ export function applyRevealCard(
     },
   };
   const nextTurnRevealedCount = (room.turnCardsRevealedCount ?? 0) + 1;
+  const cardAction: GameActionEvent = {
+    id: generateId(),
+    type: 'card_revealed',
+    actorName: player.name,
+    actorTeam: activeTeam,
+    word: room.words[cardIndex],
+    cardRole,
+    createdAt: now,
+  };
 
   const remainingCounts = { ...room.remainingCounts };
   if (cardRole === 'red' || cardRole === 'blue' || cardRole === 'green') {
@@ -382,6 +506,8 @@ export function applyRevealCard(
         eliminatedTeams,
         currentClue: null,
         guessesRemaining: null,
+        turnEndsAt: null,
+        lastAction: cardAction,
         outcome,
         fullKeyMap: [...keyMap],
         updatedAt: now,
@@ -410,6 +536,8 @@ export function applyRevealCard(
         eliminatedTeams,
         currentClue: null,
         guessesRemaining: null,
+        turnEndsAt: null,
+        lastAction: cardAction,
         outcome,
         fullKeyMap: [...keyMap],
         updatedAt: now,
@@ -418,16 +546,20 @@ export function applyRevealCard(
 
     // Modo 3 equipes padrão: elimina equipe e continua entre as 2 restantes
     const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, eliminatedTeams);
+    const nextTurnNumber = (room.turnNumber ?? 0) + 1;
     return {
       ...room,
       revealed,
       remainingCounts,
       eliminatedTeams,
       currentTurnIndex: nextIndex,
+      turnNumber: nextTurnNumber,
       phase: 'spymaster',
       currentClue: null,
       guessesRemaining: null,
       turnCardsRevealedCount: 0,
+      turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+      lastAction: { ...cardAction, nextTeam: room.turnOrder[nextIndex] },
       updatedAt: now,
     };
   }
@@ -449,6 +581,8 @@ export function applyRevealCard(
         currentClue: null,
         guessesRemaining: null,
         turnCardsRevealedCount: nextTurnRevealedCount,
+        turnEndsAt: null,
+        lastAction: cardAction,
         outcome,
         fullKeyMap: [...keyMap],
         updatedAt: now,
@@ -461,15 +595,19 @@ export function applyRevealCard(
     const nextGuesses = room.guessesRemaining === null ? null : room.guessesRemaining - 1;
     if (nextGuesses !== null && nextGuesses <= 0) {
       const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
+      const nextTurnNumber = (room.turnNumber ?? 0) + 1;
       return {
         ...room,
         revealed,
         remainingCounts,
         currentTurnIndex: nextIndex,
+        turnNumber: nextTurnNumber,
         phase: 'spymaster',
         currentClue: null,
         guessesRemaining: null,
         turnCardsRevealedCount: 0,
+        turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+        lastAction: { ...cardAction, nextTeam: room.turnOrder[nextIndex] },
         updatedAt: now,
       };
     }
@@ -480,21 +618,26 @@ export function applyRevealCard(
       remainingCounts,
       guessesRemaining: nextGuesses,
       turnCardsRevealedCount: nextTurnRevealedCount,
+      lastAction: cardAction,
       updatedAt: now,
     };
   }
 
   // 4) Carta neutra ou de outra equipe: encerra turno automaticamente
   const nextIndex = getNextActiveTurnIndex(room.turnOrder, room.currentTurnIndex, room.eliminatedTeams);
+  const nextTurnNumber = (room.turnNumber ?? 0) + 1;
   return {
     ...room,
     revealed,
     remainingCounts,
     currentTurnIndex: nextIndex,
+    turnNumber: nextTurnNumber,
     phase: 'spymaster',
     currentClue: null,
     guessesRemaining: null,
     turnCardsRevealedCount: 0,
+    turnEndsAt: computeTurnEndsAt(room.settings.timerPreset, 'spymaster', nextTurnNumber),
+    lastAction: { ...cardAction, nextTeam: room.turnOrder[nextIndex] },
     updatedAt: now,
   };
 }
@@ -516,6 +659,40 @@ export function shufflePlayersIntoTeams(players: Player[], mode: GameMode): Play
       ...player,
       team,
       role,
+    };
+  });
+}
+
+/**
+ * Mantém exatamente as mesmas equipes, mas faz rotação do Espião Mestre:
+ * em equipes com 2+ jogadores, o Espião atual vira Operativo e um Operativo
+ * da mesma equipe vira o novo Espião Mestre (sempre máximo 1 Espião por equipe).
+ */
+export function rotateSpymastersInTeams(players: Player[], mode: GameMode): Player[] {
+  const teams = getTeamsForMode(mode);
+  const newSpyByTeam = new Map<TeamId, string>();
+
+  for (const team of teams) {
+    const members = players.filter((p) => p.team === team);
+    if (members.length < 2) continue;
+
+    const currentSpyIdx = members.findIndex((p) => p.role === 'spymaster');
+    const nextSpy =
+      currentSpyIdx >= 0
+        ? members[(currentSpyIdx + 1) % members.length]
+        : members[0];
+    newSpyByTeam.set(team, nextSpy.id);
+  }
+
+  return players.map((p) => {
+    if (!p.team || !teams.includes(p.team)) {
+      return p.team && !teams.includes(p.team) ? { ...p, team: null, role: null } : p;
+    }
+    const nextSpyId = newSpyByTeam.get(p.team);
+    if (!nextSpyId) return p;
+    return {
+      ...p,
+      role: p.id === nextSpyId ? 'spymaster' : 'operative',
     };
   });
 }
@@ -546,6 +723,9 @@ export function createInitialRoomState(
     turnCardsRevealedCount: 0,
     hiddenBets: [],
     pastRoundsScores: {},
+    turnNumber: 0,
+    turnEndsAt: null,
+    lastAction: null,
     roundNumber: 0,
     updatedAt: new Date().toISOString(),
   };
@@ -589,6 +769,9 @@ export function startNewRoundState(
     turnCardsRevealedCount: 0,
     hiddenBets: [],
     pastRoundsScores,
+    turnNumber: 0,
+    turnEndsAt: computeTurnEndsAt(settings.timerPreset, 'spymaster', 0),
+    lastAction: null,
     clueHistory: [],
     remainingCounts,
     outcome: null,

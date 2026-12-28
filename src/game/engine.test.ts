@@ -6,11 +6,14 @@ import {
   applyRevealCard,
   applySubmitClue,
   applySubmitHiddenBet,
+  applyTimeoutTurn,
   calculateMatchScores,
   createInitialRoomState,
   generateRound,
   getActiveTeam,
+  getTimerDurationSeconds,
   mergeScoreboards,
+  rotateSpymastersInTeams,
   startNewRoundState,
   validateClueWord,
 } from './engine';
@@ -341,5 +344,60 @@ describe('Apostas escondidas e calculateMatchScores', () => {
     const afterReveal = applyRevealCard(afterClue, keyMap, `op-${active}`, ownCardIdx);
     expect(afterReveal.turnCardsRevealedCount).toBe(1);
     expect(() => applySubmitHiddenBet(afterReveal, `op-${waiting}`, [otherUnrevealedIdx])).toThrow();
+  });
+});
+
+describe('Rotação de Espião Mestre, Timer e Timeout idempotente', () => {
+  it('inverte papéis mantendo exatamente as mesmas equipes e 1 Espião por equipe', () => {
+    const players = makePlayers(['red', 'blue']);
+    const rotated = rotateSpymastersInTeams(players, '2teams');
+
+    for (const team of ['red', 'blue'] as TeamId[]) {
+      const members = rotated.filter((p) => p.team === team);
+      expect(members).toHaveLength(2);
+      expect(members.filter((p) => p.role === 'spymaster')).toHaveLength(1);
+      // O antigo espião virou operativo e o antigo operativo virou espião
+      expect(rotated.find((p) => p.id === `spy-${team}`)?.role).toBe('operative');
+      expect(rotated.find((p) => p.id === `op-${team}`)?.role).toBe('spymaster');
+    }
+  });
+
+  it('calcula durações corretas para presets normal, rápido e desligado', () => {
+    expect(getTimerDurationSeconds('off', 'spymaster', 0)).toBeNull();
+    expect(getTimerDurationSeconds('normal', 'spymaster', 0)).toBe(150);
+    expect(getTimerDurationSeconds('normal', 'spymaster', 1)).toBe(90);
+    expect(getTimerDurationSeconds('normal', 'operative', 0)).toBe(60);
+    expect(getTimerDurationSeconds('fast', 'spymaster', 0)).toBe(90);
+    expect(getTimerDurationSeconds('fast', 'spymaster', 2)).toBe(60);
+    expect(getTimerDurationSeconds('fast', 'operative', 1)).toBe(45);
+  });
+
+  it('passa o turno no timeout de forma idempotente e registra lastAction', () => {
+    const settings: RoomSettings = {
+      mode: '2teams',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+      timerPreset: 'fast',
+    };
+    const players = makePlayers(['red', 'blue']);
+    const lobby = {
+      ...createInitialRoomState('TM01', players[0], settings),
+      players,
+    };
+
+    const { publicState } = startNewRoundState(lobby, settings);
+    const firstTeam = getActiveTeam(publicState);
+    expect(publicState.turnEndsAt).toBeTruthy();
+
+    const expiredAt = Date.parse(publicState.turnEndsAt!) + 1000;
+    const afterTimeout = applyTimeoutTurn(publicState, publicState.turnEndsAt!, expiredAt);
+
+    expect(getActiveTeam(afterTimeout)).not.toBe(firstTeam);
+    expect(afterTimeout.phase).toBe('spymaster');
+    expect(afterTimeout.lastAction?.type).toBe('turn_timeout');
+
+    // Chamada repetida com o mesmo expectedTurnEndsAt não pula 2 vezes (idempotente)
+    const secondCall = applyTimeoutTurn(afterTimeout, publicState.turnEndsAt!, expiredAt + 500);
+    expect(secondCall).toBe(afterTimeout);
   });
 });

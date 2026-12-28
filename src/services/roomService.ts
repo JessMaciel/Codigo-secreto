@@ -2,6 +2,7 @@ import {
   createInitialRoomState,
   generateRoomCode,
   generateRound,
+  rotateSpymastersInTeams,
   shufflePlayersIntoTeams,
 } from '../game/engine';
 import type {
@@ -150,6 +151,26 @@ export const roomService = {
     return data as PublicRoomState;
   },
 
+  async rotateSpymasters(
+    code: string,
+    hostId: string,
+    currentRoom: PublicRoomState,
+  ): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
+    if (!supabase) {
+      return localRoomBackend.rotateSpymasters(upper, hostId);
+    }
+
+    const rotated = rotateSpymastersInTeams(currentRoom.players, currentRoom.settings.mode);
+    const { data, error } = await supabase.rpc('shuffle_room_players', {
+      p_code: upper,
+      p_host_id: hostId,
+      p_players: rotated,
+    });
+    throwIfError(error, 'Erro ao inverter papéis.');
+    return data as PublicRoomState;
+  },
+
   async startGame(
     code: string,
     hostId: string,
@@ -236,6 +257,20 @@ export const roomService = {
       p_player_id: playerId,
     });
     throwIfError(error, 'Erro ao encerrar turno.');
+    return data as PublicRoomState;
+  },
+
+  async timeoutTurn(code: string, expectedTurnEndsAt: string): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
+    if (!supabase) {
+      return localRoomBackend.timeoutTurn(upper, expectedTurnEndsAt);
+    }
+
+    const { data, error } = await supabase.rpc('timeout_turn', {
+      p_code: upper,
+      p_expected_turn_ends_at: expectedTurnEndsAt,
+    });
+    throwIfError(error, 'Erro ao finalizar turno por tempo.');
     return data as PublicRoomState;
   },
 

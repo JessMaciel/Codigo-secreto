@@ -3,9 +3,11 @@ import {
   applyRevealCard,
   applySubmitClue,
   applySubmitHiddenBet,
+  applyTimeoutTurn,
   createInitialRoomState,
   generateRoomCode,
   getTeamsForMode,
+  rotateSpymastersInTeams,
   shufflePlayersIntoTeams,
   startNewRoundState,
 } from '../game/engine';
@@ -183,6 +185,21 @@ export const localRoomBackend = {
     return next;
   },
 
+  async rotateSpymasters(code: string, hostId: string): Promise<PublicRoomState> {
+    const state = readPublic(code);
+    if (!state) throw new Error('Sala não encontrada.');
+    if (state.hostId !== hostId) throw new Error('Apenas o anfitrião pode inverter papéis.');
+
+    const players = rotateSpymastersInTeams(state.players, state.settings.mode);
+    const next: PublicRoomState = {
+      ...state,
+      players,
+      updatedAt: new Date().toISOString(),
+    };
+    writePublic(next);
+    return next;
+  },
+
   async startGame(code: string, hostId: string, newSettings?: RoomSettings): Promise<PublicRoomState> {
     const state = readPublic(code);
     if (!state) throw new Error('Sala não encontrada.');
@@ -234,6 +251,16 @@ export const localRoomBackend = {
     if (!state) throw new Error('Sala não encontrada.');
     const next = applyEndTurn(state, playerId);
     writePublic(next);
+    return next;
+  },
+
+  async timeoutTurn(code: string, expectedTurnEndsAt: string): Promise<PublicRoomState> {
+    const state = readPublic(code);
+    if (!state) throw new Error('Sala não encontrada.');
+    const next = applyTimeoutTurn(state, expectedTurnEndsAt);
+    if (next !== state) {
+      writePublic(next);
+    }
     return next;
   },
 

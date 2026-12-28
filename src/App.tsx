@@ -13,6 +13,7 @@ import { roomService, type RealtimeChannelState } from './services/roomService';
 import type {
   CardRole,
   ClueCount,
+  NewRoundMode,
   Player,
   PlayerPresence,
   PlayerRole,
@@ -457,13 +458,30 @@ export function App() {
     return roomService.updateRoomScoreboard(currentRoom.code, playerId, accumulated);
   };
 
-  const handleStartNewRound = async (settings: RoomSettings, shuffleTeams: boolean) => {
+  const handleTimeoutTurn = useCallback(
+    async (expectedTurnEndsAt: string) => {
+      const code = roomCodeRef.current;
+      if (!code) return;
+      try {
+        const updated = await roomService.timeoutTurn(code, expectedTurnEndsAt);
+        setRoom(updated);
+      } catch {
+        // silencioso: outro cliente pode já ter avançado o turno
+      }
+    },
+    [],
+  );
+
+  const handleStartNewRound = async (settings: RoomSettings, roundMode: NewRoundMode) => {
     if (!room) return;
     await runAction(async () => {
       let current = await persistFinishedScoresIfNeeded(room);
-      if (shuffleTeams) {
+      if (roundMode === 'shuffle_teams') {
         current = await roomService.updateSettings(room.code, playerId, settings);
         current = await roomService.shufflePlayers(room.code, playerId, current);
+      } else if (roundMode === 'rotate_spymasters') {
+        current = await roomService.updateSettings(room.code, playerId, settings);
+        current = await roomService.rotateSpymasters(room.code, playerId, current);
       }
       const started = await roomService.startGame(room.code, playerId, settings);
       setRoom(started);
@@ -558,6 +576,7 @@ export function App() {
           onSubmitClue={handleSubmitClue}
           onRevealCard={handleRevealCard}
           onEndTurn={handleEndTurn}
+          onTimeoutTurn={handleTimeoutTurn}
           onSubmitHiddenBet={handleSubmitHiddenBet}
           onResetScoreboard={handleResetScoreboard}
           onStartNewRound={handleStartNewRound}

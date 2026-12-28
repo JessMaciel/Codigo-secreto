@@ -23,6 +23,7 @@ import type {
   PublicRoomState,
   RoomSettings,
   TeamId,
+  TimerPreset,
 } from '../types/game';
 import { buildShareableRoomUrl } from '../utils/playerIdentity';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
@@ -50,6 +51,7 @@ interface LobbyScreenProps {
 }
 
 const TEAM_LIMIT_OPTIONS: (number | null)[] = [null, 2, 3, 4];
+const TIMER_OPTIONS: TimerPreset[] = ['off', 'fast', 'normal'];
 
 export function LobbyScreen({
   room,
@@ -240,8 +242,8 @@ export function LobbyScreen({
               })}
             </div>
 
-            {/* Limite por equipe */}
-            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-2.5">
+            {/* Limite por equipe e Timer */}
+            <div className="space-y-2 rounded-xl bg-slate-950/60 border border-slate-800 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-300">{t.teamLimitLabel}:</span>
                 <div className="flex gap-1">
@@ -262,6 +264,34 @@ export function LobbyScreen({
                         }`}
                       >
                         {limit === null ? t.noLimit : limit}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-300">{t.timerLabel}:</span>
+                <div className="flex gap-1">
+                  {TIMER_OPTIONS.map((preset) => {
+                    const active = (room.settings.timerPreset ?? 'normal') === preset;
+                    const label =
+                      preset === 'off' ? t.timerOff : preset === 'fast' ? t.timerFast : t.timerNormal;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onUpdateSettings({ ...room.settings, timerPreset: preset })
+                        }
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {label}
                       </button>
                     );
                   })}

@@ -2,6 +2,10 @@ export type GameMode = '2teams' | '3teams';
 
 export type WordLanguage = 'pt' | 'en' | 'fr';
 
+export type TimerPreset = 'off' | 'fast' | 'normal';
+
+export type NewRoundMode = 'same_teams' | 'rotate_spymasters' | 'shuffle_teams';
+
 export type TeamId = 'red' | 'blue' | 'green';
 
 export type CardRole = TeamId | 'neutral' | 'assassin';
@@ -22,6 +26,27 @@ export interface RoomSettings {
   wordLanguage?: WordLanguage;
   /** Limite máximo de jogadores por equipe (`null` ou undefined = Equipes Livres sem limite). */
   teamPlayerLimit?: number | null;
+  /** Preset do timer por turno ('off' | 'fast' | 'normal'; padrão: 'normal'). */
+  timerPreset?: TimerPreset;
+}
+
+export type GameActionType =
+  | 'clue_sent'
+  | 'card_revealed'
+  | 'turn_ended'
+  | 'turn_timeout';
+
+export interface GameActionEvent {
+  id: string;
+  type: GameActionType;
+  actorName: string;
+  actorTeam: TeamId;
+  nextTeam?: TeamId;
+  /** Palavra da dica OU wordId da carta revelada (traduzido por jogador). */
+  word?: string;
+  clueCount?: ClueCount;
+  cardRole?: CardRole;
+  createdAt: string;
 }
 
 export interface PlayerPresence {
@@ -149,6 +174,12 @@ export interface PublicRoomState {
   hiddenBets?: HiddenBet[];
   /** Placar acumulado de rodadas anteriores nesta sala. */
   pastRoundsScores?: Record<string, PlayerScoreEntry>;
+  /** Contador de turnos dentro da rodada atual (0 = 1º turno do Espião). */
+  turnNumber?: number;
+  /** Timestamp ISO de término do turno atual (null se timer desligado). */
+  turnEndsAt?: string | null;
+  /** Última ação da partida para feed visual sincronizado em tempo real. */
+  lastAction?: GameActionEvent | null;
   roundNumber: number;
   updatedAt: string;
 }
