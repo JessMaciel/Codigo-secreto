@@ -286,6 +286,35 @@ export function GameBoardScreen({
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
+  const formatOutcomeSummary = (): string => {
+    const outcome = room.outcome;
+    if (!outcome) return '';
+
+    if (isDuet) {
+      if (outcome.reason === 'all_words_found') return t.outcomeDuetVictory;
+      if (outcome.reason === 'duet_out_of_turns') return t.outcomeDuetOutOfTurns;
+      if (outcome.reason === 'assassin_elimination') return t.outcomeDuetAssassin;
+      return outcome.summary;
+    }
+
+    const winnerTeam = outcome.winners[0] ? getTeamName(outcome.winners[0]) : '';
+    const triggeredTeam = outcome.triggeredByTeam ? getTeamName(outcome.triggeredByTeam) : '';
+
+    if (outcome.reason === 'all_words_found' && winnerTeam) {
+      return t.outcomeTeamVictory(winnerTeam);
+    }
+    if (outcome.reason === 'assassin_elimination' && triggeredTeam && winnerTeam) {
+      return t.outcomeAssassinWin(triggeredTeam, winnerTeam);
+    }
+    if (outcome.reason === 'assassin_sudden_death' && triggeredTeam) {
+      if (outcome.winners.length === 1 && winnerTeam) {
+        return t.outcomeAssassinSuddenDeathWin(triggeredTeam, winnerTeam);
+      }
+      return t.outcomeAssassinSuddenDeathTie(triggeredTeam);
+    }
+    return outcome.summary;
+  };
+
   const formatActionText = (action: GameActionEvent): string => {
     if (action.type === 'clue_sent') {
       const countLabel = action.clueCount === null || action.clueCount === undefined ? '∞' : String(action.clueCount);
@@ -295,6 +324,12 @@ export function GameBoardScreen({
       const translatedWord = action.word ? resolveCardWord(action.word, uiLanguage) : '';
       if (action.cardRole === 'assassin') {
         return t.actionCardAssassin(action.actorName, translatedWord);
+      }
+      if (isDuet) {
+        if (action.cardRole === 'green') {
+          return t.actionDuetCardFound(action.actorName, translatedWord);
+        }
+        return t.actionCardOther(action.actorName, translatedWord, t.neutral);
       }
       if (action.cardRole === action.actorTeam) {
         return t.actionCardOwn(action.actorName, translatedWord, getTeamName(action.actorTeam));
@@ -310,9 +345,11 @@ export function GameBoardScreen({
       return t.actionCardOther(action.actorName, translatedWord, roleLabel);
     }
     if (action.type === 'turn_ended') {
+      if (isDuet) return t.actionDuetTurnEnded(action.actorName);
       const next = action.nextTeam ? getTeamName(action.nextTeam) : '';
       return t.actionTurnEnded(action.actorName, next);
     }
+    if (isDuet) return t.actionDuetTurnTimeout;
     const next = action.nextTeam ? getTeamName(action.nextTeam) : '';
     return t.actionTurnTimeout(next);
   };
@@ -582,7 +619,7 @@ export function GameBoardScreen({
                   </span>
                 </div>
                 <p className="text-xs font-semibold opacity-90">
-                  {getTeamName(actionFlash.actorTeam)} • {actionFlash.actorName}
+                  {isDuet ? t.duetMode : getTeamName(actionFlash.actorTeam)} • {actionFlash.actorName}
                 </p>
               </>
             ) : (
@@ -731,7 +768,7 @@ export function GameBoardScreen({
           <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-emerald-100">
             <div className="flex items-center gap-1.5 min-w-0">
               <Handshake className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-xs font-extrabold truncate">{t.duetWordsLeft(duetFoundCount)}</span>
+              <span className="text-xs font-extrabold truncate">{t.duetWordsLabel}</span>
             </div>
             <span className="text-base font-black tabular-nums text-emerald-300">
               {duetFoundCount}/15
@@ -746,7 +783,7 @@ export function GameBoardScreen({
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="text-xs font-extrabold truncate">{t.duetTurnsLeft(duetTurnsLeft)}</span>
+              <span className="text-xs font-extrabold truncate">{t.duetTurnsRemainingLabel}</span>
             </div>
             <span className="text-base font-black tabular-nums">{duetTurnsLeft}</span>
           </div>
@@ -823,7 +860,7 @@ export function GameBoardScreen({
               <Trophy className="w-4 h-4" />
               <span>{t.gameOver}</span>
             </div>
-            <p className="text-sm sm:text-base font-bold text-white">{room.outcome.summary}</p>
+            <p className="text-sm sm:text-base font-bold text-white">{formatOutcomeSummary()}</p>
             {isHost && (
               <button
                 type="button"
@@ -1164,6 +1201,7 @@ export function GameBoardScreen({
                 canGuess={isMyOperativeTurn && !busy && !alreadyNeutralForCurrentClue}
                 canHiddenBet={canPlaceHiddenBet && !busy}
                 isMyMark={myMarkedCard === idx}
+                t={t}
                 onSelect={(cardIdx) => void handleCardTap(cardIdx)}
               />
             );

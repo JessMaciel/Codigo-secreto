@@ -1,5 +1,6 @@
 import { Check, Lock, Target } from 'lucide-react';
 import { ROLE_VISUALS } from '../game/theme';
+import type { Translations } from '../i18n/translations';
 import type { CardRole, DuetSide, PlayerPresence, RevealedCard } from '../types/game';
 import { RoleIcon } from './RoleIcon';
 
@@ -32,6 +33,7 @@ interface BoardCardProps {
   canGuess: boolean;
   canHiddenBet: boolean;
   isMyMark: boolean;
+  t: Translations;
   onSelect: (index: number) => void;
 }
 
@@ -75,12 +77,39 @@ export function BoardCard({
   canGuess,
   canHiddenBet,
   isMyMark,
+  t,
   onSelect,
 }: BoardCardProps) {
   const isRevealed = Boolean(revealed);
   const displayRole: CardRole | null = revealed?.role ?? (isSpymaster || isFinished ? secretRole : null);
   const visual = displayRole ? ROLE_VISUALS[displayRole] : null;
   const cardFontSize = getCardFontSize(word.length, gridDim, isZoomed);
+
+  const roleShortLabel =
+    displayRole === 'red'
+      ? t.teamRedShort
+      : displayRole === 'blue'
+        ? t.teamBlueShort
+        : displayRole === 'green'
+          ? t.teamGreenShort
+          : displayRole === 'neutral'
+            ? t.neutralShort
+            : displayRole === 'assassin'
+              ? t.assassinShort
+              : '';
+
+  const roleFullLabel =
+    displayRole === 'red'
+      ? t.teamPrefix(t.teamRed)
+      : displayRole === 'blue'
+        ? t.teamPrefix(t.teamBlue)
+        : displayRole === 'green'
+          ? t.teamPrefix(t.teamGreen)
+          : displayRole === 'neutral'
+            ? t.neutral
+            : displayRole === 'assassin'
+              ? t.assassin
+              : '';
 
   const heightClass = isZoomed
     ? 'min-h-[84px] sm:min-h-[96px] p-1.5'
@@ -134,7 +163,7 @@ export function BoardCard({
       type="button"
       disabled={!interactive}
       onClick={() => interactive && onSelect(index)}
-      aria-label={`${word}${displayRole ? ` - ${ROLE_VISUALS[displayRole].label}` : ''}${isRevealed ? ' (revelada)' : ''}`}
+      aria-label={`${word}${roleFullLabel ? ` - ${roleFullLabel}` : ''}`}
       className={`relative flex flex-col items-center justify-center rounded-lg border-2 transition-all duration-150 select-none overflow-hidden ${heightClass} ${containerStyle} ${animClass} ${
         interactive ? 'cursor-pointer' : 'cursor-default'
       }`}
@@ -145,7 +174,7 @@ export function BoardCard({
           className={`absolute top-0.5 right-0.5 flex items-center gap-0.5 rounded px-0.5 py-0.5 ${
             isZoomed ? 'text-[10px]' : 'text-[8px] sm:text-[10px]'
           } opacity-90`}
-          title={visual.label}
+          title={roleFullLabel}
         >
           <RoleIcon role={displayRole} className={isZoomed ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5'} />
         </span>
@@ -238,7 +267,7 @@ export function BoardCard({
       {/* Rótulo acessível discreto no modo lupa */}
       {isZoomed && displayRole && visual && (
         <span className="mt-1 text-[9px] font-semibold uppercase tracking-wider opacity-85">
-          {visual.symbol} {visual.shortLabel}
+          {visual.symbol} {roleShortLabel}
         </span>
       )}
     </button>

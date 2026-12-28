@@ -206,8 +206,11 @@ export interface Translations {
   duetSideLabel: (side: 'A' | 'B') => string;
   duetNeedTwoPlayers: string;
   duetRoomFull: string;
-  duetWordsLeft: (found: number) => string;
-  duetTurnsLeft: (turns: number) => string;
+  duetWordsLabel: string;
+  duetTurnsRemainingLabel: string;
+  actionDuetCardFound: (actor: string, word: string) => string;
+  actionDuetTurnEnded: (actor: string) => string;
+  actionDuetTurnTimeout: string;
   duetYourTurnClue: string;
   duetPartnerTurnClue: (name: string) => string;
   duetYourTurnGuess: string;
@@ -244,8 +247,18 @@ export interface Translations {
   teamBlueShort: string;
   teamGreenShort: string;
   neutral: string;
+  neutralShort: string;
   assassin: string;
+  assassinShort: string;
   teamPrefix: (label: string) => string;
+  // Localized game outcomes
+  outcomeDuetVictory: string;
+  outcomeDuetOutOfTurns: string;
+  outcomeDuetAssassin: string;
+  outcomeTeamVictory: (winnerTeam: string) => string;
+  outcomeAssassinWin: (triggeredTeam: string, winnerTeam: string) => string;
+  outcomeAssassinSuddenDeathWin: (triggeredTeam: string, winnerTeam: string) => string;
+  outcomeAssassinSuddenDeathTie: (triggeredTeam: string) => string;
 }
 
 const PT: Translations = {
@@ -413,8 +426,11 @@ const PT: Translations = {
   duetSideLabel: (side) => `Mapa ${side}`,
   duetNeedTwoPlayers: 'Aguardando o 2º jogador entrar na sala para começar o Modo Dupla.',
   duetRoomFull: 'Sala do Modo Dupla completa (máximo 2 jogadores).',
-  duetWordsLeft: (found) => `${found}/15 encontradas`,
-  duetTurnsLeft: (turns) => `${turns} turno(s)`,
+  duetWordsLabel: 'Encontradas',
+  duetTurnsRemainingLabel: 'Turnos',
+  actionDuetCardFound: (actor, word) => `${actor} revelou ${word} (Encontrado! +1)`,
+  actionDuetTurnEnded: (actor) => `${actor} encerrou o turno (-1 turno)`,
+  actionDuetTurnTimeout: 'Tempo esgotado! (-1 turno)',
   duetYourTurnClue: 'Sua vez! Dê uma dica olhando o seu mapa',
   duetPartnerTurnClue: (name) => `Aguardando dica de ${name}...`,
   duetYourTurnGuess: 'Sua vez de adivinhar! Toque 2× para revelar',
@@ -450,8 +466,17 @@ const PT: Translations = {
   teamBlueShort: 'AZUL',
   teamGreenShort: 'VERD',
   neutral: 'Neutra',
+  neutralShort: 'NEUT',
   assassin: 'Assassino',
+  assassinShort: 'ASSA',
   teamPrefix: (label) => `Equipe ${label}`,
+  outcomeDuetVictory: 'Parabéns! A dupla encontrou todas as 15 palavras!',
+  outcomeDuetOutOfTurns: 'Os turnos acabaram! A dupla não conseguiu encontrar todas as 15 palavras a tempo.',
+  outcomeDuetAssassin: 'Um Assassino foi revelado! Fim de jogo para a dupla.',
+  outcomeTeamVictory: (winnerTeam) => `${winnerTeam} revelou todas as suas palavras e venceu!`,
+  outcomeAssassinWin: (triggeredTeam, winnerTeam) => `${triggeredTeam} revelou o Assassino! ${winnerTeam} venceu a partida.`,
+  outcomeAssassinSuddenDeathWin: (triggeredTeam, winnerTeam) => `Morte súbita! ${triggeredTeam} revelou o Assassino. ${winnerTeam} venceu com menos palavras restantes.`,
+  outcomeAssassinSuddenDeathTie: (triggeredTeam) => `Morte súbita! ${triggeredTeam} revelou o Assassino. Empate entre as equipes sobreviventes.`,
 };
 
 const EN: Translations = {
@@ -619,8 +644,11 @@ const EN: Translations = {
   duetSideLabel: (side) => `Map ${side}`,
   duetNeedTwoPlayers: 'Waiting for the 2nd player to join before starting Duet Mode.',
   duetRoomFull: 'Duet Mode room is full (max 2 players).',
-  duetWordsLeft: (found) => `${found}/15 found`,
-  duetTurnsLeft: (turns) => `${turns} turn(s)`,
+  duetWordsLabel: 'Found',
+  duetTurnsRemainingLabel: 'Turns left',
+  actionDuetCardFound: (actor, word) => `${actor} revealed ${word} (Found! +1)`,
+  actionDuetTurnEnded: (actor) => `${actor} ended the turn (-1 turn)`,
+  actionDuetTurnTimeout: "Time's up! (-1 turn)",
   duetYourTurnClue: 'Your turn! Give a clue using your secret map',
   duetPartnerTurnClue: (name) => `Waiting for ${name}'s clue...`,
   duetYourTurnGuess: 'Your turn to guess! Tap twice to reveal',
@@ -656,8 +684,17 @@ const EN: Translations = {
   teamBlueShort: 'BLUE',
   teamGreenShort: 'GRN',
   neutral: 'Neutral',
+  neutralShort: 'NEU',
   assassin: 'Assassin',
+  assassinShort: 'ASSN',
   teamPrefix: (label) => `${label} Team`,
+  outcomeDuetVictory: 'Congratulations! The duo found all 15 words!',
+  outcomeDuetOutOfTurns: 'Out of turns! The duo could not find all 15 words in time.',
+  outcomeDuetAssassin: 'An Assassin was revealed! Game over for the duo.',
+  outcomeTeamVictory: (winnerTeam) => `${winnerTeam} revealed all of their words and won!`,
+  outcomeAssassinWin: (triggeredTeam, winnerTeam) => `${triggeredTeam} revealed the Assassin! ${winnerTeam} won the match.`,
+  outcomeAssassinSuddenDeathWin: (triggeredTeam, winnerTeam) => `Sudden death! ${triggeredTeam} revealed the Assassin. ${winnerTeam} won with fewer words remaining.`,
+  outcomeAssassinSuddenDeathTie: (triggeredTeam) => `Sudden death! ${triggeredTeam} revealed the Assassin. Tie between the surviving teams.`,
 };
 
 const FR: Translations = {
@@ -825,8 +862,11 @@ const FR: Translations = {
   duetSideLabel: (side) => `Carte ${side}`,
   duetNeedTwoPlayers: 'En attente du 2e joueur pour lancer le Mode Duo.',
   duetRoomFull: 'Salon Mode Duo complet (max 2 joueurs).',
-  duetWordsLeft: (found) => `${found}/15 trouvés`,
-  duetTurnsLeft: (turns) => `${turns} tour(s)`,
+  duetWordsLabel: 'Trouvés',
+  duetTurnsRemainingLabel: 'Tours restants',
+  actionDuetCardFound: (actor, word) => `${actor} a révélé ${word} (Trouvé ! +1)`,
+  actionDuetTurnEnded: (actor) => `${actor} a terminé le tour (-1 tour)`,
+  actionDuetTurnTimeout: 'Temps écoulé ! (-1 tour)',
   duetYourTurnClue: 'À vous ! Donnez un indice selon votre carte',
   duetPartnerTurnClue: (name) => `En attente de l’indice de ${name}...`,
   duetYourTurnGuess: 'À vous de deviner ! Touchez 2× pour révéler',
@@ -862,8 +902,17 @@ const FR: Translations = {
   teamBlueShort: 'BLEU',
   teamGreenShort: 'VERT',
   neutral: 'Neutre',
+  neutralShort: 'NEUTRE',
   assassin: 'Assassin',
+  assassinShort: 'ASSA',
   teamPrefix: (label) => `Équipe ${label}`,
+  outcomeDuetVictory: 'Bravo ! Le duo a trouvé les 15 mots !',
+  outcomeDuetOutOfTurns: "Les tours sont épuisés ! Le duo n'a pas réussi à trouver les 15 mots à temps.",
+  outcomeDuetAssassin: 'Un Assassin a été révélé ! Fin de partie pour le duo.',
+  outcomeTeamVictory: (winnerTeam) => `${winnerTeam} a révélé tous ses mots et a gagné !`,
+  outcomeAssassinWin: (triggeredTeam, winnerTeam) => `${triggeredTeam} a révélé l'Assassin ! ${winnerTeam} remporte la partie.`,
+  outcomeAssassinSuddenDeathWin: (triggeredTeam, winnerTeam) => `Mort subite ! ${triggeredTeam} a révélé l'Assassin. ${winnerTeam} gagne avec moins de mots restants.`,
+  outcomeAssassinSuddenDeathTie: (triggeredTeam) => `Mort subite ! ${triggeredTeam} a révélé l'Assassin. Égalité entre les équipes survivantes.`,
 };
 
 export const TRANSLATIONS: Record<UILanguage, Translations> = {

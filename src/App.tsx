@@ -531,7 +531,7 @@ export function App() {
   const handleManualReconnect = useCallback(() => reconnectNow(true), [reconnectNow]);
 
   return (
-    <div className="min-h-dvh bg-slate-950 text-slate-100">
+    <div className="min-h-dvh bg-slate-950 text-slate-100 pt-[max(0.5rem,env(safe-area-inset-top))]">
       {toastError && (
         <div
           role="alert"

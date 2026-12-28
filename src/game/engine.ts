@@ -329,6 +329,29 @@ export function applySubmitClue(
   };
 }
 
+/**
+ * Retorna o próximo lado que dará dica no Modo Dupla.
+ * Se o parceiro (lado oposto) já não tiver nenhuma carta `green` não revelada no próprio mapa,
+ * mantém a vez com o lado atual (se este ainda tiver cartas verdes restantes).
+ */
+export function getNextDuetClueSide(
+  currentClueSide: DuetSide,
+  revealed: PublicRoomState['revealed'],
+  duetMaps?: { sideA: DuetCardRole[]; sideB: DuetCardRole[] },
+): DuetSide {
+  const otherSide: DuetSide = currentClueSide === 'A' ? 'B' : 'A';
+  if (!duetMaps) return otherSide;
+
+  const hasUnrevealedGreen = (side: DuetSide): boolean => {
+    const map = side === 'A' ? duetMaps.sideA : duetMaps.sideB;
+    return map.some((role, idx) => role === 'green' && !revealed[String(idx)]);
+  };
+
+  if (hasUnrevealedGreen(otherSide)) return otherSide;
+  if (hasUnrevealedGreen(currentClueSide)) return currentClueSide;
+  return otherSide;
+}
+
 export function applyEndTurn(
   room: PublicRoomState,
   playerId: string,
@@ -378,9 +401,11 @@ export function applyEndTurn(
       };
     }
 
+    const nextClueSide = getNextDuetClueSide(clueSide, room.revealed, duetMaps);
+
     return {
       ...room,
-      duetActiveClueSide: guessSide,
+      duetActiveClueSide: nextClueSide,
       duetTurnsRemaining: nextTurns,
       turnNumber: nextTurnNumber,
       phase: 'spymaster',
@@ -560,12 +585,14 @@ export function applyDuetRevealCard(
         };
       }
 
+      const nextClueSide = getNextDuetClueSide(clueSide, revealed, duetMaps);
+
       return {
         ...room,
         revealed,
         duetWordsRemaining: nextWordsRemaining,
         duetTurnsRemaining: nextTurns,
-        duetActiveClueSide: guessSide,
+        duetActiveClueSide: nextClueSide,
         turnNumber: nextTurnNumber,
         phase: 'spymaster',
         currentClue: null,
@@ -615,11 +642,13 @@ export function applyDuetRevealCard(
     };
   }
 
+  const nextClueSide = getNextDuetClueSide(clueSide, room.revealed, duetMaps);
+
   return {
     ...room,
     duetNeutralMarks: nextMarks,
     duetTurnsRemaining: nextTurns,
-    duetActiveClueSide: guessSide,
+    duetActiveClueSide: nextClueSide,
     turnNumber: nextTurnNumber,
     phase: 'spymaster',
     currentClue: null,
@@ -654,7 +683,7 @@ export function applyTimeoutTurn(
 
   if (room.settings.mode === 'duet') {
     const clueSide: DuetSide = room.duetActiveClueSide ?? 'A';
-    const nextSide: DuetSide = clueSide === 'A' ? 'B' : 'A';
+    const nextSide = getNextDuetClueSide(clueSide, room.revealed, duetMaps);
     const nextTurns = Math.max(0, (room.duetTurnsRemaining ?? 1) - 1);
     const action: GameActionEvent = {
       id: generateId(),

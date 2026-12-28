@@ -527,4 +527,87 @@ describe('Modo Dupla (2 Jogadores — Cooperativo / Codenames: Duet)', () => {
     expect(afterVictory.outcome?.winners).toEqual(['green']);
     expect(afterVictory.duetFullMaps).toEqual({ sideA, sideB });
   });
+
+  it('pula a vez de quem já tem 0 cartas verdes não reveladas no próprio mapa (mantendo a vez no Lado B)', () => {
+    const settings: RoomSettings = {
+      mode: 'duet',
+      symmetric3Teams: false,
+      suddenDeath3Teams: false,
+      duetMaxTurns: 9,
+      timerPreset: 'fast',
+    };
+    const playerA: Player = {
+      id: 'p-a',
+      name: 'Ana',
+      team: 'green',
+      role: 'operative',
+      duetSide: 'A',
+      isHost: true,
+      joinedAt: new Date().toISOString(),
+    };
+    const playerB: Player = {
+      id: 'p-b',
+      name: 'Beto',
+      team: 'green',
+      role: 'operative',
+      duetSide: 'B',
+      isHost: false,
+      joinedAt: new Date().toISOString(),
+    };
+
+    const lobby = {
+      ...createInitialRoomState('DU02', playerA, settings),
+      players: [playerA, playerB],
+    };
+
+    const { publicState, sideA, sideB } = startNewDuetRoundState(lobby, settings);
+    const duetMaps = { sideA, sideB };
+
+    // Escolhe 1 carta que é verde APENAS no Lado B (15ª palavra restante)
+    const lastGreenOnlyInB = sideB.findIndex((r, i) => r === 'green' && sideA[i] !== 'green');
+    expect(lastGreenOnlyInB).toBeGreaterThanOrEqual(0);
+
+    // Marca todas as outras 14 cartas verdes (incluindo TODAS as 9 do Lado A!) como já reveladas
+    const revealedAllExceptLastB: typeof publicState.revealed = {};
+    for (let i = 0; i < 25; i++) {
+      if (i !== lastGreenOnlyInB && (sideA[i] === 'green' || sideB[i] === 'green')) {
+        revealedAllExceptLastB[String(i)] = {
+          index: i,
+          role: 'green',
+          revealedBy: 'Ana',
+          revealedById: 'p-a',
+          revealedByTeam: 'green',
+          revealedAt: new Date().toISOString(),
+        };
+      }
+    }
+
+    const baseState = {
+      ...publicState,
+      revealed: revealedAllExceptLastB,
+      duetWordsRemaining: 1,
+      duetTurnsRemaining: 4,
+      duetActiveClueSide: 'B' as const,
+      phase: 'spymaster' as const,
+    };
+
+    // 1) B dá dica -> A encerra turno manualmente -> como Lado A tem 0 verdes, a vez CONTINUA com B!
+    const afterClueB1 = applySubmitClue(baseState, 'p-b', 'ultima', 1);
+    const afterEndTurn = applyEndTurn(afterClueB1, 'p-a', duetMaps);
+    expect(afterEndTurn.duetActiveClueSide).toBe('B');
+    expect(afterEndTurn.duetTurnsRemaining).toBe(3);
+
+    // 2) B dá dica -> A chuta uma neutra no mapa B -> Lado A tem 0 verdes, vez CONTINUA com B!
+    const neutralInB = sideB.findIndex((r, i) => r === 'neutral' && !revealedAllExceptLastB[String(i)]);
+    const afterClueB2 = applySubmitClue(afterEndTurn, 'p-b', 'tenta', 1);
+    const afterNeutralMiss = applyDuetRevealCard(afterClueB2, duetMaps, 'p-a', neutralInB);
+    expect(afterNeutralMiss.duetActiveClueSide).toBe('B');
+    expect(afterNeutralMiss.duetTurnsRemaining).toBe(2);
+
+    // 3) Timeout no turno de B -> Lado A tem 0 verdes, vez CONTINUA com B!
+    const expiredAt = Date.parse(afterNeutralMiss.turnEndsAt!) + 1000;
+    const afterTimeout = applyTimeoutTurn(afterNeutralMiss, afterNeutralMiss.turnEndsAt!, expiredAt, duetMaps);
+    expect(afterTimeout.duetActiveClueSide).toBe('B');
+    expect(afterTimeout.duetTurnsRemaining).toBe(1);
+  });
 });
