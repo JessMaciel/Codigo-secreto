@@ -116,7 +116,6 @@ export const localRoomBackend = {
       throw new Error('Você não pode trocar de Operativo para Espião Mestre durante a partida.');
     }
 
-    const allowMultiSpy = Boolean(state.settings.allowMultipleSpymasters);
     const teamLimit = state.settings.teamPlayerLimit ?? null;
 
     if (team && teamLimit !== null) {
@@ -128,7 +127,7 @@ export const localRoomBackend = {
       }
     }
 
-    if (role === 'spymaster' && team && !allowMultiSpy) {
+    if (role === 'spymaster' && team) {
       const taken = state.players.some(
         (p) => p.team === team && p.role === 'spymaster' && p.id !== playerId,
       );

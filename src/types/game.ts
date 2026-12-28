@@ -22,8 +22,6 @@ export interface RoomSettings {
   wordLanguage?: WordLanguage;
   /** Limite máximo de jogadores por equipe (`null` ou undefined = Equipes Livres sem limite). */
   teamPlayerLimit?: number | null;
-  /** Se true, permite mais de 1 Espião Mestre na mesma equipe. */
-  allowMultipleSpymasters?: boolean;
 }
 
 export interface PlayerPresence {

@@ -1,24 +1,52 @@
 /**
  * Efeitos sonoros leves via Web Audio API (sem dependências ou arquivos MP3 externos).
- * Respeita o estado de mudo salvo no localStorage.
+ * Inclui try/catch para compatibilidade com iOS Safari e desbloqueio seguro no primeiro toque.
  */
 
 const MUTE_KEY = 'codigo_secreto_sound_muted';
 
 let audioCtx: AudioContext | null = null;
+let gestureRegistered = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (Ctx) {
-      audioCtx = new Ctx();
+  try {
+    if (!audioCtx) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        audioCtx = new Ctx();
+      }
     }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {
+        // iOS Safari pode bloquear fora de um gesto do usuário
+      });
+    }
+    return audioCtx;
+  } catch {
+    return null;
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    void audioCtx.resume();
-  }
-  return audioCtx;
+}
+
+export function registerAudioUnlock(): void {
+  if (typeof window === 'undefined' || gestureRegistered) return;
+  gestureRegistered = true;
+
+  const unlock = () => {
+    try {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+    } catch {
+      // ignora
+    }
+  };
+
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
 }
 
 export function isSoundMuted(): boolean {
@@ -45,23 +73,27 @@ function playTone(
   delay = 0,
 ): void {
   if (isSoundMuted()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx || ctx.state === 'suspended') return;
 
-  const start = ctx.currentTime + delay;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, start);
+    const start = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
 
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(start);
-  osc.stop(start + duration + 0.02);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  } catch {
+    // ignora falhas transitórias de áudio no navegador
+  }
 }
 
 export const soundEffects = {

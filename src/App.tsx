@@ -29,6 +29,7 @@ import {
   saveSession,
   setRoomCodeInUrl,
 } from './utils/playerIdentity';
+import { registerAudioUnlock } from './utils/soundEffects';
 
 export function App() {
   const isOnline = roomService.isRealtimeOnline();
@@ -54,6 +55,8 @@ export function App() {
 
   const roomCodeRef = useRef<string | null>(null);
   roomCodeRef.current = room?.code ?? null;
+  const reconnectingRef = useRef(false);
+  const lastReconnectAtRef = useRef(0);
   const presenceControllerRef = useRef<{
     updatePresence: (patch: Partial<PlayerPresence>) => void;
     unsubscribe: () => void;
@@ -74,9 +77,22 @@ export function App() {
     setToastError(message);
   };
 
+  const clearRoomClosed = useCallback(() => {
+    clearSavedRoomSession();
+    setRoom(null);
+    setSpymasterKey(null);
+    setMyMarkedCard(null);
+    setRoomCodeInUrl(null);
+    setToastError(t.roomClosedNotice);
+  }, [t.roomClosedNotice]);
+
+  useEffect(() => {
+    registerAudioUnlock();
+  }, []);
+
   useEffect(() => {
     if (!toastError) return;
-    const timer = setTimeout(() => setToastError(null), 4000);
+    const timer = setTimeout(() => setToastError(null), 4500);
     return () => clearTimeout(timer);
   }, [toastError]);
 
@@ -139,32 +155,47 @@ export function App() {
     };
   }, [initialRoomCode, playerId]);
 
-  const reconnectNow = useCallback(async () => {
-    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-      setConnectionStatus('disconnected');
-      return;
-    }
-
-    setReconnecting(true);
-    setConnectionStatus('reconnecting');
-
-    try {
-      const activeCode = roomCodeRef.current;
-      if (activeCode) {
-        const latest = await roomService.getRoom(activeCode);
-        if (latest) setRoom(latest);
-        setReconnectNonce((n) => n + 1);
-      } else {
-        setConnectionStatus('connected');
+  const reconnectNow = useCallback(
+    async (force = false) => {
+      if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setConnectionStatus('disconnected');
+        return;
       }
-    } catch {
-      setConnectionStatus('disconnected');
-    } finally {
-      setReconnecting(false);
-    }
-  }, [isOnline]);
 
-  // Assina atualizações da sala em tempo real
+      const now = Date.now();
+      if (reconnectingRef.current) return;
+      if (!force && now - lastReconnectAtRef.current < 1200) return;
+
+      reconnectingRef.current = true;
+      lastReconnectAtRef.current = now;
+      setReconnecting(true);
+      setConnectionStatus('reconnecting');
+
+      try {
+        const activeCode = roomCodeRef.current;
+        if (activeCode) {
+          const latest = await roomService.getRoom(activeCode);
+          if (!latest) {
+            clearRoomClosed();
+            setConnectionStatus('connected');
+            return;
+          }
+          setRoom(latest);
+          setReconnectNonce((n) => n + 1);
+        } else {
+          setConnectionStatus('connected');
+        }
+      } catch {
+        setConnectionStatus('disconnected');
+      } finally {
+        reconnectingRef.current = false;
+        setReconnecting(false);
+      }
+    },
+    [isOnline, clearRoomClosed],
+  );
+
+  // Assina atualizações da sala em tempo real (incluindo DELETE)
   useEffect(() => {
     if (!room?.code) {
       setConnectionStatus(
@@ -179,10 +210,11 @@ export function App() {
       room.code,
       (updated) => setRoom(updated),
       (status) => setConnectionStatus(status),
+      () => clearRoomClosed(),
     );
 
     return unsubscribe;
-  }, [room?.code, isOnline, reconnectNonce]);
+  }, [room?.code, isOnline, reconnectNonce, clearRoomClosed]);
 
   // Assina presença em tempo real + marcação ao vivo de cartas
   useEffect(() => {
@@ -238,7 +270,7 @@ export function App() {
         return;
       }
       if (roomCodeRef.current) {
-        void reconnectNow();
+        void reconnectNow(false);
       } else {
         setConnectionStatus('connected');
       }
@@ -259,7 +291,7 @@ export function App() {
     };
   }, [isOnline, reconnectNow]);
 
-  // Mapa secreto apenas para Espião Mestre
+  // Mapa secreto apenas para Espião Mestre (com até 2 retries em erro transitório)
   useEffect(() => {
     if (!room || !me || room.status !== 'playing' || me.role !== 'spymaster') {
       setSpymasterKey(null);
@@ -267,14 +299,34 @@ export function App() {
     }
 
     let cancelled = false;
-    void roomService.getSpymasterKey(room.code, me.id).then((keyMap) => {
-      if (!cancelled) setSpymasterKey(keyMap);
-    });
+    const loadKey = async () => {
+      const delays = [0, 500, 1100];
+      for (let attempt = 0; attempt < delays.length; attempt++) {
+        if (cancelled) return;
+        if (delays[attempt] > 0) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+        if (cancelled) return;
+        try {
+          const keyMap = await roomService.getSpymasterKey(room.code, me.id);
+          if (!cancelled) {
+            setSpymasterKey(keyMap);
+          }
+          return;
+        } catch {
+          if (attempt === delays.length - 1 && !cancelled) {
+            setToastError(t.spymasterKeyFailedNotice);
+          }
+        }
+      }
+    };
+
+    void loadKey();
 
     return () => {
       cancelled = true;
     };
-  }, [room?.code, room?.status, room?.roundNumber, me?.id, me?.role, reconnectNonce]);
+  }, [room?.code, room?.status, room?.roundNumber, me?.id, me?.role, reconnectNonce, t.spymasterKeyFailedNotice]);
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -412,6 +464,8 @@ export function App() {
     });
   };
 
+  const handleManualReconnect = useCallback(() => reconnectNow(true), [reconnectNow]);
+
   return (
     <div className="min-h-dvh bg-slate-950 text-slate-100">
       {toastError && (
@@ -434,7 +488,7 @@ export function App() {
           uiLanguage={uiLanguage}
           t={t}
           onChangeUILanguage={handleChangeUILanguage}
-          onReconnectNow={reconnectNow}
+          onReconnectNow={handleManualReconnect}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
         />
@@ -450,7 +504,7 @@ export function App() {
           uiLanguage={uiLanguage}
           t={t}
           onChangeUILanguage={handleChangeUILanguage}
-          onReconnectNow={reconnectNow}
+          onReconnectNow={handleManualReconnect}
           onSelectRole={handleSelectRole}
           onUpdateSettings={handleUpdateSettings}
           onShufflePlayers={handleShufflePlayers}
@@ -471,7 +525,7 @@ export function App() {
           uiLanguage={uiLanguage}
           t={t}
           onChangeUILanguage={handleChangeUILanguage}
-          onReconnectNow={reconnectNow}
+          onReconnectNow={handleManualReconnect}
           onMarkCard={setMyMarkedCard}
           onSubmitClue={handleSubmitClue}
           onRevealCard={handleRevealCard}

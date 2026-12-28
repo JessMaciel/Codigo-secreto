@@ -197,6 +197,8 @@ declare
   v_mode text;
   v_current_player jsonb;
   v_other_spymaster boolean;
+  v_team_limit integer;
+  v_team_count integer;
 begin
   select state into v_state
   from public.rooms
@@ -209,6 +211,7 @@ begin
 
   v_status := v_state ->> 'status';
   v_mode := v_state -> 'settings' ->> 'mode';
+  v_team_limit := nullif(v_state -> 'settings' ->> 'teamPlayerLimit', '')::integer;
   v_players := coalesce(v_state -> 'players', '[]'::jsonb);
 
   if p_team = 'green' and v_mode <> '3teams' then
@@ -229,6 +232,17 @@ begin
   if v_status = 'playing' and p_role = 'spymaster' then
     if (v_current_player ->> 'role') = 'operative' then
       raise exception 'Você não pode trocar de Operativo para Espião Mestre durante uma partida em andamento.';
+    end if;
+  end if;
+
+  if p_team is not null and v_team_limit is not null then
+    select count(*) into v_team_count
+    from jsonb_array_elements(v_players) elem
+    where elem ->> 'team' = p_team
+      and elem ->> 'id' <> p_player_id;
+
+    if v_team_count >= v_team_limit then
+      raise exception 'Esta equipe já atingiu o limite de % jogadores.', v_team_limit;
     end if;
   end if;
 

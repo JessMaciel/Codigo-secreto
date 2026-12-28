@@ -97,12 +97,13 @@ export const roomService = {
     team: TeamId | null,
     role: PlayerRole | null,
   ): Promise<PublicRoomState> {
+    const upper = code.trim().toUpperCase();
     if (!supabase) {
-      return localRoomBackend.updatePlayerRole(code, playerId, team, role);
+      return localRoomBackend.updatePlayerRole(upper, playerId, team, role);
     }
 
     const { data, error } = await supabase.rpc('update_player_role', {
-      p_code: code,
+      p_code: upper,
       p_player_id: playerId,
       p_team: team,
       p_role: role,
@@ -170,17 +171,17 @@ export const roomService = {
   },
 
   async getSpymasterKey(code: string, playerId: string): Promise<CardRole[] | null> {
+    const upper = code.trim().toUpperCase();
     if (!supabase) {
-      return localRoomBackend.getSpymasterKey(code, playerId);
+      return localRoomBackend.getSpymasterKey(upper, playerId);
     }
 
     const { data, error } = await supabase.rpc('get_spymaster_key', {
-      p_code: code,
+      p_code: upper,
       p_player_id: playerId,
     });
     if (error) {
-      console.error('Erro ao obter mapa do Espião Mestre:', error);
-      return null;
+      throw new Error(error.message || 'Erro ao obter mapa do Espião Mestre.');
     }
     return (data as CardRole[] | null) ?? null;
   },
@@ -250,20 +251,25 @@ export const roomService = {
   },
 
   async leaveRoom(code: string, playerId: string): Promise<void> {
+    const upper = code.trim().toUpperCase();
     if (!supabase) {
-      return localRoomBackend.leaveRoom(code, playerId);
+      return localRoomBackend.leaveRoom(upper, playerId);
     }
 
-    await supabase.rpc('leave_room', {
-      p_code: code,
+    const { error } = await supabase.rpc('leave_room', {
+      p_code: upper,
       p_player_id: playerId,
     });
+    if (error) {
+      console.warn('Erro ao sair da sala:', error.message);
+    }
   },
 
   subscribeRoom(
     code: string,
     onUpdate: (room: PublicRoomState) => void,
     onStatusChange?: (status: RealtimeChannelState) => void,
+    onDeleted?: () => void,
   ): () => void {
     const upper = code.trim().toUpperCase();
     const client = supabase;
@@ -289,6 +295,18 @@ export const roomService = {
           if (nextState) {
             onUpdate(nextState);
           }
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'rooms',
+          filter: `code=eq.${upper}`,
+        },
+        () => {
+          onDeleted?.();
         },
       )
       .subscribe((status) => {

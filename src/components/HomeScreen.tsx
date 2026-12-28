@@ -47,7 +47,6 @@ export function HomeScreen({
     suddenDeath3Teams: false,
     wordLanguage: 'pt',
     teamPlayerLimit: null,
-    allowMultipleSpymasters: false,
   });
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -276,21 +275,6 @@ export function HomeScreen({
                     );
                   })}
                 </div>
-
-                <label className="flex items-start gap-2 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.allowMultipleSpymasters)}
-                    onChange={(e) =>
-                      setSettings((s) => ({ ...s, allowMultipleSpymasters: e.target.checked }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-amber-500 rounded"
-                  />
-                  <span className="text-xs text-slate-200 leading-snug">
-                    <strong>{t.allowMultiSpymasters}</strong>
-                    <span className="block text-[11px] text-slate-400">{t.allowMultiSpymastersDesc}</span>
-                  </span>
-                </label>
               </div>
 
               {settings.mode === '3teams' && (

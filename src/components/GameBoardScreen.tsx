@@ -113,8 +113,8 @@ export function GameBoardScreen({
   const [cardAnims, setCardAnims] = useState<Record<number, 'flip' | 'shake'>>({});
   const [showConfetti, setShowConfetti] = useState(false);
 
-  const prevTurnKeyRef = useRef<string>('');
-  const prevClueIdRef = useRef<string | null>(null);
+  const prevTurnKeyRef = useRef<string>(`${room.roundNumber}-${room.currentTurnIndex}`);
+  const prevClueIdRef = useRef<string | null>(room.currentClue?.id ?? null);
   const prevRevealedKeysRef = useRef<Set<string>>(new Set(Object.keys(room.revealed)));
   const prevStatusRef = useRef(room.status);
 
@@ -180,6 +180,10 @@ export function GameBoardScreen({
     if (newlyRevealed.length === 0) return;
 
     const animPatch: Record<number, 'flip' | 'shake'> = {};
+    let hasAssassin = false;
+    let hasCorrect = false;
+    let hasBad = false;
+
     for (const k of newlyRevealed) {
       const card = room.revealed[k];
       if (!card) continue;
@@ -187,12 +191,23 @@ export function GameBoardScreen({
       animPatch[card.index] = isBad ? 'shake' : 'flip';
 
       if (card.role === 'assassin') {
-        soundEffects.assassin();
+        hasAssassin = true;
       } else if (card.role === card.revealedByTeam) {
-        soundEffects.correct();
+        hasCorrect = true;
       } else {
-        soundEffects.neutralOrWrong();
+        hasBad = true;
       }
+    }
+
+    // Toca no máximo 1 som (evita múltiplos sons simultâneos após reconexão)
+    if (hasAssassin) {
+      soundEffects.assassin();
+    } else if (hasCorrect && !hasBad) {
+      soundEffects.correct();
+    } else if (hasBad) {
+      soundEffects.neutralOrWrong();
+    } else if (hasCorrect) {
+      soundEffects.correct();
     }
 
     setCardAnims((prev) => ({ ...prev, ...animPatch }));
@@ -287,7 +302,6 @@ export function GameBoardScreen({
     setSoundMuted(next);
   };
 
-  const allowMultiSpy = Boolean(room.settings.allowMultipleSpymasters);
   const teamLimit = room.settings.teamPlayerLimit ?? null;
 
   return (
@@ -785,7 +799,7 @@ export function GameBoardScreen({
                   teamPlayers.length >= teamLimit;
                 const canClaimSpy =
                   !isTeamFull &&
-                  (allowMultiSpy || spymasters.length === 0) &&
+                  spymasters.length === 0 &&
                   me.role !== 'operative';
 
                 return (

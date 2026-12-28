@@ -74,7 +74,6 @@ export function LobbyScreen({
   const teams = getTeamsForMode(room.settings.mode);
   const unassigned = room.players.filter((p) => !p.team || !p.role);
   const teamLimit = room.settings.teamPlayerLimit ?? null;
-  const allowMultiSpy = Boolean(room.settings.allowMultipleSpymasters);
 
   const shareUrl = buildShareableRoomUrl(room.code);
 
@@ -241,8 +240,8 @@ export function LobbyScreen({
               })}
             </div>
 
-            {/* Limite por equipe e múltiplos espiões */}
-            <div className="space-y-2 rounded-xl bg-slate-950/60 border border-slate-800 p-2.5">
+            {/* Limite por equipe */}
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-300">{t.teamLimitLabel}:</span>
                 <div className="flex gap-1">
@@ -268,22 +267,6 @@ export function LobbyScreen({
                   })}
                 </div>
               </div>
-
-              <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  disabled={busy}
-                  checked={allowMultiSpy}
-                  onChange={(e) =>
-                    void onUpdateSettings({
-                      ...room.settings,
-                      allowMultipleSpymasters: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 accent-amber-500 rounded"
-                />
-                <span>{t.allowMultiSpymasters}</span>
-              </label>
             </div>
 
             {room.settings.mode === '3teams' && (
@@ -360,7 +343,7 @@ export function LobbyScreen({
               teamLimit !== null &&
               me.team !== teamId &&
               totalInTeam >= teamLimit;
-            const canJoinSpy = !amISpy && !isTeamFull && (allowMultiSpy || spymasters.length === 0);
+            const canJoinSpy = !amISpy && !isTeamFull && spymasters.length === 0;
 
             return (
               <div
@@ -385,7 +368,7 @@ export function LobbyScreen({
                     <span className="inline-flex items-center gap-1">
                       <Eye className="w-3.5 h-3.5 text-amber-400" /> {t.spymaster}
                     </span>
-                    <span>{allowMultiSpy ? spymasters.length : `${spymasters.length}/1`}</span>
+                    <span>{spymasters.length}/1</span>
                   </div>
 
                   {spymasters.length > 0 ? (

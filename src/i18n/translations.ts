@@ -73,8 +73,6 @@ export interface Translations {
   teamLimitLabel: string;
   noLimit: string;
   playersPerTeam: (n: number) => string;
-  allowMultiSpymasters: string;
-  allowMultiSpymastersDesc: string;
   roomCode: string;
   roomCodePlaceholder: string;
   createAndInvite: string;
@@ -152,6 +150,8 @@ export interface Translations {
   turnChangedTo: (team: string) => string;
   onlineStatus: string;
   reconnectingStatus: string;
+  roomClosedNotice: string;
+  spymasterKeyFailedNotice: string;
   // Teams & roles
   teamRed: string;
   teamBlue: string;
@@ -199,8 +199,6 @@ const PT: Translations = {
   teamLimitLabel: 'Limite por equipe',
   noLimit: 'Livre',
   playersPerTeam: (n) => `Máx ${n}`,
-  allowMultiSpymasters: 'Permitir vários Espiões Mestres por equipe',
-  allowMultiSpymastersDesc: 'Padrão: 1 Espião Mestre por equipe e vários Operativos.',
   roomCode: 'Código da Sala',
   roomCodePlaceholder: 'Ex.: K7M4',
   createAndInvite: 'Criar Sala e Convidar',
@@ -275,6 +273,8 @@ const PT: Translations = {
   turnChangedTo: (team) => `Vez da ${team}!`,
   onlineStatus: 'online',
   reconnectingStatus: 'reconectando',
+  roomClosedNotice: 'A sala não existe mais ou foi encerrada.',
+  spymasterKeyFailedNotice: 'Não foi possível carregar o mapa secreto. Toque em "Reconectar agora".',
   teamRed: 'Vermelha',
   teamBlue: 'Azul',
   teamGreen: 'Verde',
@@ -321,8 +321,6 @@ const EN: Translations = {
   teamLimitLabel: 'Limit per team',
   noLimit: 'Open',
   playersPerTeam: (n) => `Max ${n}`,
-  allowMultiSpymasters: 'Allow multiple Spymasters per team',
-  allowMultiSpymastersDesc: 'Default: 1 Spymaster per team and multiple Operatives.',
   roomCode: 'Room Code',
   roomCodePlaceholder: 'e.g. K7M4',
   createAndInvite: 'Create Room & Invite',
@@ -397,6 +395,8 @@ const EN: Translations = {
   turnChangedTo: (team) => `${team}'s Turn!`,
   onlineStatus: 'online',
   reconnectingStatus: 'reconnecting',
+  roomClosedNotice: 'This room no longer exists or has been closed.',
+  spymasterKeyFailedNotice: 'Could not load the secret key map. Tap "Reconnect now".',
   teamRed: 'Red',
   teamBlue: 'Blue',
   teamGreen: 'Green',
@@ -443,8 +443,6 @@ const FR: Translations = {
   teamLimitLabel: 'Limite par équipe',
   noLimit: 'Libre',
   playersPerTeam: (n) => `Max ${n}`,
-  allowMultiSpymasters: 'Autoriser plusieurs Maîtres-Espions par équipe',
-  allowMultiSpymastersDesc: 'Par défaut : 1 Maître-Espion par équipe et plusieurs Agents.',
   roomCode: 'Code du Salon',
   roomCodePlaceholder: 'Ex. : K7M4',
   createAndInvite: 'Créer et Inviter',
@@ -519,6 +517,8 @@ const FR: Translations = {
   turnChangedTo: (team) => `Tour : ${team} !`,
   onlineStatus: 'en ligne',
   reconnectingStatus: 'reconnexion',
+  roomClosedNotice: 'Ce salon n’existe plus ou a été fermé.',
+  spymasterKeyFailedNotice: 'Impossible de charger la carte secrète. Touchez « Reconnecter maintenant ».',
   teamRed: 'Rouge',
   teamBlue: 'Bleue',
   teamGreen: 'Verte',
