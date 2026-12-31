@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, Eye, Handshake, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Eye, Handshake, KeyRound, PlusCircle, Radio, ShieldAlert, Users } from 'lucide-react';
 import { WORD_LANGUAGE_OPTIONS } from '../data/wordBanks';
 import type { Translations, UILanguage } from '../i18n/translations';
 import type { RealtimeChannelState } from '../services/roomService';
@@ -19,6 +19,7 @@ interface HomeScreenProps {
   t: Translations;
   onChangeUILanguage: (lang: UILanguage) => void;
   onReconnectNow: () => Promise<void>;
+  onBackToHub?: () => void;
   onCreateRoom: (nickname: string, settings: RoomSettings) => Promise<void>;
   onJoinRoom: (nickname: string, roomCode: string) => Promise<void>;
 }
@@ -37,6 +38,7 @@ export function HomeScreen({
   t,
   onChangeUILanguage,
   onReconnectNow,
+  onBackToHub,
   onCreateRoom,
   onJoinRoom,
 }: HomeScreenProps) {
@@ -86,9 +88,21 @@ export function HomeScreen({
   return (
     <div className="min-h-dvh flex flex-col justify-between px-4 py-5 max-w-md mx-auto">
       <div className="space-y-4">
-        {/* Barra superior com idioma individual e status de conexão */}
-        <div className="flex items-center justify-between gap-2">
-          <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
+        {/* Barra superior com voltar ao Hub, idioma individual e status de conexão */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {onBackToHub && (
+              <button
+                type="button"
+                onClick={onBackToHub}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-slate-700 hover:border-slate-500 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Hub</span>
+              </button>
+            )}
+            <LanguageSelector language={uiLanguage} t={t} onChange={onChangeUILanguage} />
+          </div>
           <ConnectionStatusBadge
             status={connectionStatus}
             isOnlineMode={isRealtimeOnline}

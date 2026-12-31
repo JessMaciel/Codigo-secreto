@@ -133,4 +133,33 @@ export const soundEffects = {
     playTone(783.99, 0.14, 'triangle', 0.08, 0.2);
     playTone(1046.5, 0.3, 'triangle', 0.09, 0.31);
   },
+  // Alameda Colonial sound effects
+  diceRoll(): void {
+    playTone(280, 0.04, 'triangle', 0.05, 0);
+    playTone(390, 0.04, 'triangle', 0.05, 0.045);
+    playTone(520, 0.06, 'triangle', 0.06, 0.09);
+  },
+  takeTile(): void {
+    playTone(460, 0.06, 'sine', 0.055, 0);
+    playTone(620, 0.08, 'sine', 0.055, 0.05);
+  },
+  buildTile(): void {
+    playTone(330, 0.07, 'triangle', 0.07, 0);
+    playTone(495, 0.11, 'triangle', 0.075, 0.055);
+  },
+  combo(): void {
+    playTone(523.25, 0.08, 'triangle', 0.075, 0);
+    playTone(659.25, 0.08, 'triangle', 0.075, 0.07);
+    playTone(783.99, 0.14, 'triangle', 0.08, 0.14);
+  },
+  districtComplete(): void {
+    playTone(587.33, 0.09, 'triangle', 0.08, 0);
+    playTone(739.99, 0.09, 'triangle', 0.08, 0.08);
+    playTone(880, 0.11, 'triangle', 0.085, 0.16);
+    playTone(1174.66, 0.22, 'triangle', 0.09, 0.25);
+  },
+  epochEnd(): void {
+    playTone(392, 0.11, 'sine', 0.065, 0);
+    playTone(523.25, 0.16, 'sine', 0.07, 0.1);
+  },
 };

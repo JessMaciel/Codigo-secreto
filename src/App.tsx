@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameBoardScreen } from './components/GameBoardScreen';
+import { GameHubScreen } from './components/GameHubScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
+import { AlamedaColonialApp } from './games/alameda-colonial/AlamedaColonialApp';
+import {
+  detectRoomGameType,
+  getAlamedaSavedSession,
+} from './games/alameda-colonial/services/alamedaService';
+import type { GameType } from './games/alameda-colonial/types';
 import { calculateMatchScores, mergeScoreboards } from './game/engine';
 import {
   getSavedUILanguage,
   getTranslations,
   saveUILanguage,
+  type Translations,
   type UILanguage,
 } from './i18n/translations';
 import { roomService, type RealtimeChannelState } from './services/roomService';
@@ -33,13 +41,23 @@ import {
 } from './utils/playerIdentity';
 import { registerAudioUnlock, soundEffects } from './utils/soundEffects';
 
-export function App() {
+interface CodigoSecretoAppProps {
+  initialRoomCode: string | null;
+  uiLanguage: UILanguage;
+  t: Translations;
+  onChangeUILanguage: (lang: UILanguage) => void;
+  onBackToHub: () => void;
+}
+
+function CodigoSecretoApp({
+  initialRoomCode,
+  uiLanguage,
+  t,
+  onChangeUILanguage,
+  onBackToHub,
+}: CodigoSecretoAppProps) {
   const isOnline = roomService.isRealtimeOnline();
   const playerId = useMemo(() => getOrCreatePlayerId(!isOnline), [isOnline]);
-  const initialRoomCode = useMemo(() => getRoomCodeFromUrl(), []);
-
-  const [uiLanguage, setUiLanguage] = useState<UILanguage>(() => getSavedUILanguage());
-  const t = useMemo(() => getTranslations(uiLanguage), [uiLanguage]);
 
   const [room, setRoom] = useState<PublicRoomState | null>(null);
   const [spymasterKey, setSpymasterKey] = useState<CardRole[] | null>(null);
@@ -68,11 +86,6 @@ export function App() {
     if (!room) return null;
     return room.players.find((p) => p.id === playerId) ?? null;
   }, [room, playerId]);
-
-  const handleChangeUILanguage = useCallback((lang: UILanguage) => {
-    setUiLanguage(lang);
-    saveUILanguage(lang);
-  }, []);
 
   const showError = (err: unknown) => {
     const message = err instanceof Error ? err.message : 'Error.';
@@ -531,7 +544,7 @@ export function App() {
   const handleManualReconnect = useCallback(() => reconnectNow(true), [reconnectNow]);
 
   return (
-    <div className="min-h-dvh bg-slate-950 text-slate-100 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <>
       {toastError && (
         <div
           role="alert"
@@ -551,8 +564,9 @@ export function App() {
           busy={busy}
           uiLanguage={uiLanguage}
           t={t}
-          onChangeUILanguage={handleChangeUILanguage}
+          onChangeUILanguage={onChangeUILanguage}
           onReconnectNow={handleManualReconnect}
+          onBackToHub={onBackToHub}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
         />
@@ -567,7 +581,7 @@ export function App() {
           busy={busy}
           uiLanguage={uiLanguage}
           t={t}
-          onChangeUILanguage={handleChangeUILanguage}
+          onChangeUILanguage={onChangeUILanguage}
           onReconnectNow={handleManualReconnect}
           onSelectRole={handleSelectRole}
           onUpdateSettings={handleUpdateSettings}
@@ -588,7 +602,7 @@ export function App() {
           busy={busy}
           uiLanguage={uiLanguage}
           t={t}
-          onChangeUILanguage={handleChangeUILanguage}
+          onChangeUILanguage={onChangeUILanguage}
           onReconnectNow={handleManualReconnect}
           onMarkCard={setMyMarkedCard}
           onSubmitClue={handleSubmitClue}
@@ -601,6 +615,160 @@ export function App() {
           onReturnToLobby={handleReturnToLobby}
           onSelectRole={handleSelectRole}
           onLeaveRoom={handleLeaveRoom}
+        />
+      )}
+    </>
+  );
+}
+
+export function App() {
+  const isOnline = roomService.isRealtimeOnline();
+  const [uiLanguage, setUiLanguage] = useState<UILanguage>(() => getSavedUILanguage());
+  const t = useMemo(() => getTranslations(uiLanguage), [uiLanguage]);
+
+  const [activeGame, setActiveGame] = useState<'hub' | GameType>('hub');
+  const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => getRoomCodeFromUrl());
+  const [hubBusy, setHubBusy] = useState(false);
+  const [hubToast, setHubToast] = useState<string | null>(null);
+  const [hubStatus, setHubStatus] = useState<RealtimeChannelState>(() => {
+    if (!isOnline) return 'disconnected';
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return 'disconnected';
+    return 'connected';
+  });
+
+  const handleChangeUILanguage = useCallback((lang: UILanguage) => {
+    setUiLanguage(lang);
+    saveUILanguage(lang);
+  }, []);
+
+  useEffect(() => {
+    registerAudioUnlock();
+  }, []);
+
+  useEffect(() => {
+    if (!hubToast) return;
+    const timer = setTimeout(() => setHubToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [hubToast]);
+
+  // Roteamento automático: detecta `?sala=CODIGO` (pelo game_type no banco) ou retoma sessão ativa
+  useEffect(() => {
+    const urlCode = getRoomCodeFromUrl();
+    if (urlCode) {
+      let cancelled = false;
+      setHubBusy(true);
+      void detectRoomGameType(urlCode)
+        .then((gameType) => {
+          if (cancelled) return;
+          setPendingRoomCode(urlCode);
+          setActiveGame(gameType ?? 'codigo-secreto');
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPendingRoomCode(urlCode);
+            setActiveGame('codigo-secreto');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setHubBusy(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Sem ?sala= na URL: se houver sessão ativa salva, retoma o jogo mais recente
+    const csSession = getSavedSession();
+    const alamedaSession = getAlamedaSavedSession();
+    const csActive = Boolean(csSession?.roomCode);
+    const alamedaActive = Boolean(alamedaSession?.roomCode);
+
+    if (csActive && alamedaActive) {
+      const csTime = Date.parse(csSession!.updatedAt || '') || 0;
+      const alTime = Date.parse(alamedaSession!.updatedAt || '') || 0;
+      setActiveGame(alTime > csTime ? 'alameda-colonial' : 'codigo-secreto');
+    } else if (alamedaActive) {
+      setActiveGame('alameda-colonial');
+    } else if (csActive) {
+      setActiveGame('codigo-secreto');
+    }
+  }, []);
+
+  const handleHubReconnect = useCallback(async () => {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setHubStatus('disconnected');
+      return;
+    }
+    setHubStatus('connected');
+  }, [isOnline]);
+
+  const handleQuickJoinRoom = async (roomCode: string) => {
+    setHubBusy(true);
+    setHubToast(null);
+    try {
+      const gameType = await detectRoomGameType(roomCode);
+      if (!gameType) {
+        setHubToast(t.roomClosedNotice);
+        return;
+      }
+      setPendingRoomCode(roomCode);
+      setRoomCodeInUrl(roomCode);
+      setActiveGame(gameType);
+    } catch {
+      setHubToast(t.roomClosedNotice);
+    } finally {
+      setHubBusy(false);
+    }
+  };
+
+  const handleBackToHub = () => {
+    setPendingRoomCode(null);
+    setRoomCodeInUrl(null);
+    setActiveGame('hub');
+  };
+
+  return (
+    <div className="min-h-dvh bg-slate-950 text-slate-100 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      {hubToast && activeGame === 'hub' && (
+        <div
+          role="alert"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-md rounded-xl bg-rose-600 text-white px-4 py-2.5 text-xs sm:text-sm font-bold shadow-2xl border border-rose-400 text-center"
+        >
+          {hubToast}
+        </div>
+      )}
+
+      {activeGame === 'hub' ? (
+        <GameHubScreen
+          isRealtimeOnline={isOnline}
+          connectionStatus={hubStatus}
+          reconnecting={false}
+          busy={hubBusy}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
+          onReconnectNow={handleHubReconnect}
+          onSelectGame={(game) => {
+            setPendingRoomCode(null);
+            setActiveGame(game);
+          }}
+          onQuickJoinRoom={handleQuickJoinRoom}
+        />
+      ) : activeGame === 'alameda-colonial' ? (
+        <AlamedaColonialApp
+          initialRoomCode={pendingRoomCode}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
+          onBackToHub={handleBackToHub}
+        />
+      ) : (
+        <CodigoSecretoApp
+          initialRoomCode={pendingRoomCode}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
+          onBackToHub={handleBackToHub}
         />
       )}
     </div>
