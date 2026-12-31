@@ -4972,8 +4972,8 @@ begin
     'updatedAt', now()
   );
 
-  insert into public.rooms (code, game_type, state, created_at, updated_at)
-  values (v_code, 'alameda-colonial', v_state, now(), now());
+  insert into public.rooms (code, game_type, state, updated_at)
+  values (v_code, 'alameda-colonial', v_state, now());
 
   return v_state;
 end;
