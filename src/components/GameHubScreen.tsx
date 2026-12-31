@@ -4,6 +4,7 @@ import {
   Compass,
   Grid2x2,
   KeyRound,
+  Rocket,
   Sparkles,
   Users,
   Volume2,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { Translations, UILanguage } from '../i18n/translations';
 import { getAlamedaTranslations } from '../games/alameda-colonial/i18n/translations';
+import { getNebulosaTranslations } from '../games/estacao-nebulosa/i18n/translations';
 import type { GameType } from '../games/alameda-colonial/types';
 import type { RealtimeChannelState } from '../services/roomService';
 import { isSoundMuted, setSoundMuted } from '../utils/soundEffects';
@@ -45,6 +47,7 @@ export function GameHubScreen({
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [quickCode, setQuickCode] = useState('');
   const at = getAlamedaTranslations(uiLanguage);
+  const nt = getNebulosaTranslations(uiLanguage);
 
   const toggleMute = () => {
     const next = !muted;
@@ -193,18 +196,38 @@ export function GameHubScreen({
             </div>
           </button>
 
-          {/* Card 3: Placeholder Em Breve */}
-          <div className="w-full rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 p-3.5 flex items-center justify-between gap-3 opacity-75">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-center shrink-0 text-slate-500 font-black text-sm">
-                +
+          {/* Card 3: Estação Nebulosa */}
+          <button
+            type="button"
+            onClick={() => onSelectGame('estacao-nebulosa')}
+            className="w-full text-left group rounded-2xl bg-gradient-to-br from-slate-900 via-sky-950/40 to-purple-950/40 border border-sky-500/40 hover:border-sky-400 p-4 shadow-xl transition active:scale-[0.99]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center shrink-0">
+                  <Rocket className="w-6 h-6 text-sky-400" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg font-black text-white tracking-tight">
+                      {nt.title}
+                    </h2>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-950 border border-sky-500/40 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                      <Users className="w-3 h-3 text-sky-400" />
+                      {nt.hubPlayersBadge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    {nt.hubDesc}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-300">{at.hubComingSoonTitle}</h3>
-                <p className="text-[11px] text-slate-500">{at.hubComingSoonDesc}</p>
-              </div>
+              <span className="inline-flex items-center gap-1 rounded-xl bg-sky-500 group-hover:bg-sky-400 text-slate-950 font-black px-3 py-2 text-xs shrink-0 transition">
+                <span>{at.hubPlayBtn}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </div>
-          </div>
+          </button>
         </div>
       </div>
 

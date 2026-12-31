@@ -9,6 +9,8 @@ import {
   getAlamedaSavedSession,
 } from './games/alameda-colonial/services/alamedaService';
 import type { GameType } from './games/alameda-colonial/types';
+import { EstacaoNebulosaApp } from './games/estacao-nebulosa/EstacaoNebulosaApp';
+import { getNebulosaSavedSession } from './games/estacao-nebulosa/services/nebulosaService';
 import { calculateMatchScores, mergeScoreboards } from './game/engine';
 import {
   getSavedUILanguage,
@@ -680,17 +682,27 @@ export function App() {
     // Sem ?sala= na URL: se houver sessão ativa salva, retoma o jogo mais recente
     const csSession = getSavedSession();
     const alamedaSession = getAlamedaSavedSession();
-    const csActive = Boolean(csSession?.roomCode);
-    const alamedaActive = Boolean(alamedaSession?.roomCode);
+    const nebulosaSession = getNebulosaSavedSession();
 
-    if (csActive && alamedaActive) {
-      const csTime = Date.parse(csSession!.updatedAt || '') || 0;
-      const alTime = Date.parse(alamedaSession!.updatedAt || '') || 0;
-      setActiveGame(alTime > csTime ? 'alameda-colonial' : 'codigo-secreto');
-    } else if (alamedaActive) {
-      setActiveGame('alameda-colonial');
-    } else if (csActive) {
-      setActiveGame('codigo-secreto');
+    const candidates: Array<{ game: GameType; ts: number }> = [];
+    if (csSession?.roomCode) {
+      candidates.push({ game: 'codigo-secreto', ts: Date.parse(csSession.updatedAt || '') || 0 });
+    }
+    if (alamedaSession?.roomCode) {
+      candidates.push({
+        game: 'alameda-colonial',
+        ts: Date.parse(alamedaSession.updatedAt || '') || 0,
+      });
+    }
+    if (nebulosaSession?.roomCode) {
+      candidates.push({
+        game: 'estacao-nebulosa',
+        ts: Date.parse(nebulosaSession.updatedAt || '') || 0,
+      });
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.ts - a.ts);
+      setActiveGame(candidates[0].game);
     }
   }, []);
 
@@ -756,6 +768,14 @@ export function App() {
         />
       ) : activeGame === 'alameda-colonial' ? (
         <AlamedaColonialApp
+          initialRoomCode={pendingRoomCode}
+          uiLanguage={uiLanguage}
+          t={t}
+          onChangeUILanguage={handleChangeUILanguage}
+          onBackToHub={handleBackToHub}
+        />
+      ) : activeGame === 'estacao-nebulosa' ? (
+        <EstacaoNebulosaApp
           initialRoomCode={pendingRoomCode}
           uiLanguage={uiLanguage}
           t={t}

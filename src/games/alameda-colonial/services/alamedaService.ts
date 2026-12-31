@@ -82,12 +82,17 @@ export async function detectRoomGameType(code: string): Promise<GameType | null>
     const { data, error } = await supabase.rpc('get_room_info', { p_code: normalized });
     if (!error && data && typeof data === 'object' && 'gameType' in data) {
       const gt = (data as { gameType?: string }).gameType;
-      return gt === 'alameda-colonial' ? 'alameda-colonial' : 'codigo-secreto';
+      if (gt === 'alameda-colonial') return 'alameda-colonial';
+      if (gt === 'estacao-nebulosa') return 'estacao-nebulosa';
+      return 'codigo-secreto';
     }
     return null;
   }
 
-  // Modo Demo Local: verifica ambos os stores
+  // Modo Demo Local: verifica os 3 stores
+  if (localStorage.getItem('nebulosa_demo_room_' + normalized)) {
+    return 'estacao-nebulosa';
+  }
   if (localStorage.getItem(LOCAL_PREFIX + normalized)) {
     return 'alameda-colonial';
   }

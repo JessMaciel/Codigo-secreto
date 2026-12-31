@@ -1,4 +1,4 @@
-export type GameType = 'codigo-secreto' | 'alameda-colonial';
+export type GameType = 'codigo-secreto' | 'alameda-colonial' | 'estacao-nebulosa';
 
 export type BuildingType = 'farm' | 'mill' | 'workshop' | 'manor' | 'port' | 'chapel';
 
